@@ -18,3 +18,13 @@ A 3D Snake game built for phones. Plain HTML/JS with [Three.js](https://threejs.
 
 ## Files
 `index.html` (the game), `three.module.min.js` (Three.js r170), `sw.js` (offline cache), `manifest.json` and icons (PWA).
+
+## Serpent: Snake Simulator (`/sim/`)
+An open-world 3D survival mode. Play it at https://ag00904.github.io/pocket-snake/sim/
+- 360 m procedural world: hills, lakes, snowy mountains, forests, rocks and grass
+- Day/night cycle (5 minutes per day) with sunsets, fog and a sky dome
+- A patterned python that slithers freely, with a third-person chase camera that avoids trees
+- Prey with simple AI that flees from you: mice, frogs, rabbits and (from Adult) deer
+- Hunger, stamina and health; evolve from Hatchling → Juvenile → Adult → Python → Anaconda → Titanoboa
+- Phone controls: floating joystick (drag anywhere) and a Boost button. Keyboard: WASD/arrows + Shift
+- Rotating minimap, Low/Medium/High graphics settings, sound and vibration
