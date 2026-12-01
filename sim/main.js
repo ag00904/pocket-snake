@@ -69,11 +69,17 @@ const mm = $('mm'), mx = mm.getContext('2d'), mapImg = document.createElement('c
 function dot(x, z, c, r) { mx.fillStyle = c; mx.beginPath(); mx.arc(x - player.x, z - player.z, r, 0, 7); mx.fill(); }
 function drawMap() {
   const S = 216, sc = S / 130; mx.save(); mx.clearRect(0, 0, S, S); mx.beginPath(); mx.arc(S / 2, S / 2, S / 2, 0, 7); mx.clip();
-  mx.translate(S / 2, S / 2); mx.rotate(-camYaw + Math.PI); mx.scale(sc, sc); mx.drawImage(mapImg, -HALF - player.x, -HALF - player.z, WS, WS);
+  mx.translate(S / 2, S / 2); mx.rotate(camYaw - Math.PI); mx.scale(sc, sc); mx.drawImage(mapImg, -HALF - player.x, -HALF - player.z, WS, WS);
   const rk = rankOf(player.len);
   for (const a of fauna.list) { if (a.dead || Math.hypot(a.x - player.x, a.z - player.z) > 70) continue; dot(a.x, a.z, a.S.kind === 'pred' ? '#ff3b2f' : rk >= a.S.min ? '#ffd27a' : '#bbbbbb', a.S.kind === 'pred' ? 2.6 : 1.5); }
   mx.fillStyle = '#fff'; mx.strokeStyle = '#000'; mx.lineWidth = 1; mx.beginPath(); const dx = W.den.x - player.x, dz = W.den.z - player.z; mx.rect(dx - 3, dz - 3, 6, 6); mx.fill(); mx.stroke();
-  if (L) { if (L.mate) dot(L.mate.x, L.mate.z, '#ff7ab8', 3); for (const b of L.babies) dot(b.x, b.z, '#9fe8ff', 2); }
+  if (L) { if (L.mate) dot(L.mate.x, L.mate.z, '#ff7ab8', 3); for (const b of L.babies) if (b.alive) dot(b.x, b.z, '#9fe8ff', 2); }
+  { // current objective, pinned to the rim when off the map
+    const t = L ? (L.stage === 'mate' ? L.mate : (L.stage === 'home' || P.carry > 0 || L.fam < 35) ? W.den : null) : null;
+    if (t) { let dx = t.x - player.x, dz = t.z - player.z; const d = Math.hypot(dx, dz), lim = (S / 2 - 9) / sc;
+      if (d > lim) { dx *= lim / d; dz *= lim / d; } mx.fillStyle = t === W.den ? '#ffc46b' : '#ff7ab8'; mx.strokeStyle = '#000'; mx.lineWidth = 1.2 / sc * 2;
+      mx.beginPath(); mx.arc(dx, dz, 6 / sc, 0, 7); mx.fill(); mx.stroke(); }
+  }
   mx.restore(); mx.save(); mx.translate(S / 2, S / 2); mx.rotate(-(player.yaw - camYaw)); mx.fillStyle = '#f2d38a'; mx.beginPath(); mx.moveTo(0, -11); mx.lineTo(7, 8); mx.lineTo(0, 4); mx.lineTo(-7, 8); mx.fill(); mx.restore();
   mx.strokeStyle = '#0008'; mx.lineWidth = 4; mx.beginPath(); mx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mx.stroke();
 }
