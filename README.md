@@ -45,6 +45,8 @@ An open-world 3D snake life simulator. Play it at https://ag00904.github.io/pock
 | Black Mamba | Fastest snake in Africa | Burst: free sprint |
 | Green Anaconda | Heaviest snake, Amazon rivers | Water ambush: hidden and fast in water |
 
+**Snake anatomy:** each species has its own head shape based on real anatomy: broad triangular viper head with heat pits, long oval cobra head, narrow mamba head with round pupils, rounded python head with heat pits along the lips, and a flat anaconda head with eyes and nostrils on top. Jaws open when striking and eating (with fangs on venomous species), swallowed prey makes a bulge that travels down the body, and bodies have flat bellies and species-specific necks.
+
 **Real snake life:** cold-blooded body heat (bask in sun, cool in shade or water), thirst (drink at shallow water), skin shedding (eyes cloud over; rub on a rock to shed, leaving the old skin behind), digestion after big meals, tongue-flick Sense to find prey, and Hide to ambush and avoid predators.
 
 **Regions inspired by real places:** Sonoran Dunes (desert, cacti), Serengeti Plains (golden savanna, acacias), Amazon Wetlands (marsh pools), Western Ghats Forest (woodland). Each has its own temperature.

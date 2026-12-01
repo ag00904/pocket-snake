@@ -103,7 +103,7 @@ function reset() {
   clearLife(); clearMission(); if (player) player.dispose();
   const life = mode === 'life';
   SP = speciesById(prof.species); $('abilB').textContent = { constrict: 'SQUEEZE', rattle: 'RATTLE', hood: 'HOOD', burst: 'BURST', ambush: 'AMBUSH' }[SP.ability.id];
-  player = new Snake(scene, { pal: prof.skin && prof.skin !== 'python' ? prof.skin : SP.pal, girth: SP.girth, hood: !!SP.hood, rattle: SP.id === 'rattler', len: mode === 'mission' ? curDef.len : life ? 9 : 2.5 }); player.kind = 'player';
+  player = new Snake(scene, { pal: prof.skin && prof.skin !== 'python' ? prof.skin : SP.pal, girth: SP.girth, hood: !!SP.hood, rattle: SP.id === 'rattler', head: SP.id, len: mode === 'mission' ? curDef.len : life ? 9 : 2.5 }); player.kind = 'player';
   const sp = landPoint(1.2, 10, .5, W.den, 16, 11) || [W.den.x + 12, W.den.z, 0];
   player.place(sp[0], sp[1], Math.atan2(W.den.x - sp[0], W.den.z - sp[1]));
   P = { food: 100, sta: 100, hp: 100, eaten: 0, maxLen: player.len, t: 0, rank: rankOf(player.len), strikeT: 0, cd: 0, carry: 0, inv: 0, xp: 0, coins: 0, combo: 0, lastEat: -9, heat: 58, water: 100, nextShed: player.len + 3, shed: 0, rub: 0, fresh: 0, digest: 0, sense: 0, senseCd: 0, hide: false, abilCd: 0, abilT: 0, constrict: 0, burst: 0, ambush: 0, region: -1, rT: 0 };
@@ -241,6 +241,7 @@ function update(dt, now) {
 }
 function eat(a) {
   if (a.S.food >= 20) P.digest = Math.max(P.digest, a.k === 'deer' ? 25 : 6);
+  player.swallow(a.S.size / (player.radius() * 2.5));
   player.len += a.S.grow * SP.grow; P.food = Math.min(100, P.food + a.S.food); P.eaten++; P.hp = Math.min(100, P.hp + 5);
   if (L && L.stage !== 'mate' && L.stage !== 'home') { P.carry = Math.min(3, P.carry + 1); if (P.carry === 1) say('Meal for the family', 'Bring it back to the den'); }
   burst(a.x, height(a.x, a.z) + .5, a.z, a.k === 'deer' ? 1.6 : 1); tone(500, 180, .18, 'square', .08); setTimeout(() => tone(260, 520, .15), 90); buzz(a.k === 'deer' ? [40, 30, 80] : 30);

@@ -21,28 +21,46 @@ export const PALS = {
 const skins = {};
 const skin = n => skins[n] || (skins[n] = skinTex(PALS[n]));
 
-function headGeo() {
-  const g = new THREE.SphereGeometry(1, 30, 22), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const t = (z + 1) / 2; // 0 = back of head, 1 = snout
-    x *= 1 - .45 * t * t; y *= (y > 0 ? .6 : .46) * (1 - .32 * t); z *= 1.6;
-    if (y > 0) y *= 1 - .25 * Math.max(0, x * x); // flatter crown
-    p.setXYZ(i, x, y, z);
-  }
-  g.computeVertexNormals(); return g;
+// Head shapes from real anatomy: vipers have broad triangular heads (venom muscles behind the eyes), cobras long oval
+// heads, mambas narrow coffin-shaped heads with round pupils, pythons rounded heads with heat pits along the lips,
+// and anacondas flat heads with the eyes and nostrils on top for lurking in water.
+export const HEADS = {
+  python: { w: 1, taper: .45, len: 1.5, h: .58, hb: .44, brow: .5, eye: [.62, .3, .5], er: .2, pupil: 'slit', eyeC: 0xc98a1c, pits: 'labial', neck: .74, tongue: 0x2a1418 },
+  rattler: { w: 1.3, taper: .66, len: 1.3, h: .52, hb: .42, brow: 1, eye: [.66, .32, .45], er: .17, pupil: 'slit', eyeC: 0xb5743a, pits: 'viper', neck: .5, tongue: 0x141010, fangs: 1.4 },
+  cobra: { w: .86, taper: .32, len: 1.6, h: .56, hb: .44, brow: .3, eye: [.6, .32, .55], er: .21, pupil: 'round', eyeC: 0x2b1d10, neck: .94, tongue: 0x141010, fangs: .7 },
+  mamba: { w: .78, taper: .28, len: 1.85, h: .5, hb: .4, brow: .7, eye: [.6, .33, .58], er: .2, pupil: 'round', eyeC: 0x1d1913, neck: .88, tongue: 0x1a1214, fangs: .8 },
+  anaconda: { w: 1.12, taper: .4, len: 1.6, h: .42, hb: .36, brow: .2, eye: [.5, .62, .5], er: .16, pupil: 'slit', eyeC: 0xa98a3a, neck: .84, tongue: 0x22161a, nosTop: true },
+};
+// maps a point on the unit sphere onto the head surface (z forward; t = 0 back of skull, 1 snout tip)
+function deform(H, x, y, z, lower = false) {
+  const t = (z + 1) / 2;
+  let wid = H.w * (1 - H.taper * t * t); if (H.taper > .5) wid *= 1 + .16 * Math.max(0, .45 - t); // viper jaw bulge
+  x *= wid;
+  if (!lower) { if (y > 0) { y *= H.h * (1 - .3 * t) * (1 - .22 * Math.min(1, (x / wid) ** 2)); y += H.brow * .07 * Math.exp(-(((t - .55) / .12) ** 2)) * Math.min(1, Math.abs(x / wid) * 1.6); } else y *= .06; }
+  else y = Math.min(0, y) * H.hb * (1 - .38 * t);
+  return [x, y, z * H.len];
 }
-const HG = headGeo();
-const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0xd9a21b, roughness: .05, clearcoat: 1, emissive: 0x3a2400, emissiveIntensity: .5 });
+const geoCache = {};
+function headGeos(id) {
+  if (geoCache[id]) return geoCache[id];
+  const H = HEADS[id], up = new THREE.SphereGeometry(1, 34, 24), lo = new THREE.SphereGeometry(1, 30, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+  for (const [g, lower] of [[up, false], [lo, true]]) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, ...deform(H, p.getX(i), p.getY(i), p.getZ(i), lower)); g.computeVertexNormals(); }
+  lo.translate(0, 0, H.len * .95); // the jaw hinges at the back of the skull
+  return geoCache[id] = { up, lo, H };
+}
+const surf = (H, x, y, z) => { const l = Math.hypot(x, y, z); return deform(H, x / l, y / l, z / l); };
+const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0xd9a21b, roughness: .05, clearcoat: 1, emissive: 0x3a2400, emissiveIntensity: .35 });
 const pupilMat = new THREE.MeshStandardMaterial({ color: 0x050505, roughness: .1 });
 const darkMat = new THREE.MeshStandardMaterial({ color: 0x120c06, roughness: .6 });
-const tongueMat = new THREE.MeshStandardMaterial({ color: 0xb01e34, roughness: .35 });
+const mouthMat = new THREE.MeshStandardMaterial({ color: 0xb8606a, roughness: .5, side: THREE.DoubleSide });
+const fangMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: .3 });
 
 export class Snake {
-  constructor(scene, { pal = 'python', len = 3, girth = 1, hood = false, rattle = false } = {}) {
+  constructor(scene, { pal = 'python', len = 3, girth = 1, hood = false, rattle = false, head = 'python' } = {}) {
     this.scene = scene; this.len = len; this.girth = girth; this.x = 0; this.z = 0; this.yaw = 0; this.spd = 0;
     this.phase = Math.random() * 9; this.path = []; this.alive = true; this.lunge = 0;
     const s = skin(pal);
-    this.mat = new THREE.MeshPhysicalMaterial({ map: s.map, normalMap: s.nor, normalScale: new THREE.Vector2(.9, .9), roughness: .45, clearcoat: .55, clearcoatRoughness: .35, envMapIntensity: 1 });
+    this.mat = new THREE.MeshPhysicalMaterial({ map: s.map, normalMap: s.nor, normalScale: new THREE.Vector2(.9, .9), roughness: .42, clearcoat: .6, clearcoatRoughness: .3, envMapIntensity: 1, iridescence: head === 'python' || head === 'anaconda' ? .35 : .12, iridescenceIOR: 1.6 });
     const nv = MAXR * (RAD + 1);
     this.P = new Float32Array(nv * 3); this.N = new Float32Array(nv * 3); this.U = new Float32Array(nv * 2);
     const idx = [];
@@ -54,18 +72,30 @@ export class Snake {
     this.geo = g; this.mesh = new THREE.Mesh(g, this.mat); this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
     // head
     const h = this.head = new THREE.Group();
-    const hm = new THREE.Mesh(HG, this.mat); hm.castShadow = true; h.add(hm);
+    const G = headGeos(HEADS[head] ? head : 'python'), H = this.H = G.H;
+    const hm = new THREE.Mesh(G.up, this.mat); hm.castShadow = true; h.add(hm);
+    this.jaw = new THREE.Group(); this.jaw.position.z = -H.len * .95; h.add(this.jaw);
+    const jm = new THREE.Mesh(G.lo, this.mat); jm.castShadow = true; this.jaw.add(jm);
+    const mouth = new THREE.Mesh(new THREE.CircleGeometry(1, 24), mouthMat); mouth.rotation.x = -Math.PI / 2; mouth.scale.set(H.w * .5, H.len * .72, 1); mouth.position.set(0, -.015, H.len * .92); this.jaw.add(mouth);
+    const palate = new THREE.Mesh(new THREE.CircleGeometry(1, 24), mouthMat); palate.rotation.x = Math.PI / 2; palate.scale.set(H.w * .5, H.len * .72, 1); palate.position.y = -.07; h.add(palate);
+    this.eyeMat = eyeMat.clone(); this.eyeMat.color.setHex(H.eyeC); this.eyeC = H.eyeC;
+    const tm = new THREE.MeshStandardMaterial({ color: H.tongue, roughness: .35 });
     for (const sx of [-1, 1]) {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(.2, 16, 12), this.eyeMat || (this.eyeMat = eyeMat.clone())); e.position.set(sx * .56, .26, .72); e.scale.set(.7, 1, 1); h.add(e);
-      const pu = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), pupilMat); pu.scale.set(.08, .85, .35); pu.position.set(sx * .69, .27, .8); h.add(pu);
-      const no = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), darkMat); no.position.set(sx * .17, .2, 1.48); h.add(no);
-      const lip = new THREE.Mesh(new THREE.TorusGeometry(1, .018, 4, 24, 1.15), darkMat); lip.rotation.set(0, sx > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
-      lip.scale.set(1.3, 1, .62); lip.position.set(sx * .02, -.08, .25); h.add(lip);
+      const [ex, ey, ez] = surf(H, sx * H.eye[0], H.eye[1], H.eye[2]);
+      const e = new THREE.Mesh(new THREE.SphereGeometry(H.er * .78, 18, 12), this.eyeMat); e.position.set(ex * .9, ey * .9, ez); e.scale.set(.75, .95, 1); h.add(e);
+      const pu = new THREE.Mesh(new THREE.SphereGeometry(H.er, 12, 8), pupilMat);
+      if (H.pupil === 'slit') pu.scale.set(.12, .8, .2); else pu.scale.set(.38, .45, .2);
+      pu.scale.multiplyScalar(.78); pu.position.set(ex * .9 + sx * H.er * .5, ey * .9, ez + H.er * .15); pu.rotation.y = sx * .9; h.add(pu);
+      const [nx, ny, nz] = surf(H, sx * .2, H.nosTop ? .6 : .35, .95); const no = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), darkMat); no.position.set(nx, ny * .95, nz); h.add(no);
+      if (H.pits === 'viper') { const [px, py, pz] = surf(H, sx * .66, .12, .78); const pt = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 6), darkMat); pt.position.set(px * .98, py, pz); h.add(pt); }
+      if (H.pits === 'labial') for (let k = 0; k < 4; k++) { const [px, py, pz] = surf(H, sx * .9, .03, .25 + k * .16); const pt = new THREE.Mesh(new THREE.SphereGeometry(.038, 6, 5), darkMat); pt.scale.set(.5, 1, 1.4); pt.position.set(px * .99, py + .01, pz); h.add(pt); }
+      if (H.fangs) { const f = new THREE.Mesh(new THREE.ConeGeometry(.045, .22 * H.fangs, 8), fangMat); f.rotation.x = Math.PI; const [fx, , fz] = surf(H, sx * .22, -.1, .88); f.position.set(fx, -.11 * H.fangs, fz); h.add(f); (this.fangs = this.fangs || []).push(f); }
     }
     const t = this.tongue = new THREE.Group();
-    const tb = new THREE.Mesh(new THREE.BoxGeometry(.06, .03, .9), tongueMat); tb.position.z = .45; t.add(tb);
-    for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, .35), tongueMat); f.position.set(sx * .07, 0, 1.02); f.rotation.y = sx * .4; t.add(f); }
-    t.position.set(0, -.12, 1.5); h.add(t);
+    const tb = new THREE.Mesh(new THREE.BoxGeometry(.06, .03, .9), tm); tb.position.z = .45; t.add(tb);
+    for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, .35), tm); f.position.set(sx * .07, 0, 1.02); f.rotation.y = sx * .4; t.add(f); }
+    t.position.set(0, -.05, H.len * .85); h.add(t);
+    this.gape = 0; this.bulges = []; this.lastNow = 0;
     if (hood) { // cobra hood: two flaps behind the head that spread when displaying
       this.hoodG = new THREE.Group(); for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), this.mat); f.scale.set(.75, .18, 1.05); f.position.set(sx * .62, -.05, -.95); f.rotation.z = sx * -.35; this.hoodG.add(f); }
       this.hoodG.scale.setScalar(.01); h.add(this.hoodG);
@@ -82,6 +112,8 @@ export class Snake {
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.mat.map, color: 0xf4ecd8, transparent: true, opacity: .55, roughness: .8, side: THREE.DoubleSide, depthWrite: false }));
     m.frustumCulled = false; this.scene.add(m); return m;
   }
+  // a lump that travels down the body after a meal, sized to the prey
+  swallow(size) { this.bulges.push({ d: this.radius() * 1.2, s: Math.max(.15, Math.min(1, size)), life: 1 }); this.gape = 1; }
   radius() { return (.13 + Math.sqrt(this.len) * .075) * this.girth; }
   place(x, z, yaw = 0) {
     this.x = x; this.z = z; this.yaw = yaw; this.path = [];
@@ -109,6 +141,9 @@ export class Snake {
   render(now, tint = null) {
     const r = this.radius(), n = this.path, spacing = Math.max(.05, r * .45);
     const rings = Math.max(4, Math.min(MAXR, Math.floor(this.len / spacing)));
+    const dt = Math.min(.1, Math.max(0, now - this.lastNow)); this.lastNow = now;
+    for (let i = this.bulges.length - 1; i >= 0; i--) { const b = this.bulges[i]; if (b.d < this.len * .45) b.d += dt * (.5 + r); else b.life -= dt / 30; if (b.life <= 0) this.bulges.splice(i, 1); }
+    this.gape = Math.max(0, this.gape - dt * 1.6);
     const sway = r * 1.1 * Math.min(1, this.spd / 4 + .12);
     const cx = new Float32Array(rings), cy = new Float32Array(rings), cz = new Float32Array(rings), cr = new Float32Array(rings), cd = new Float32Array(rings);
     let acc = 0, idx = 0;
@@ -118,8 +153,9 @@ export class Snake {
       const a = n[idx], b = n[Math.min(idx + 1, n.length - 1)], sl = Math.hypot(b.x - a.x, b.z - a.z) || 1, f = Math.min(1, (target - acc) / sl);
       let x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f; const tx = (a.x - b.x) / sl, tz = (a.z - b.z) / sl, u = k / (rings - 1);
       const w = Math.sin(this.phase - target * 2.2 / (r * 4 + .6)) * sway * Math.min(1, target / (r * 5)); x += -tz * w; z += tx * w;
-      const taper = u < .05 ? .78 + u * 4 : 1 - Math.pow(Math.max(0, (u - .45) / .55), 1.5) * .94;
-      const rr = r * taper; cx[k] = x; cz[k] = z; cr[k] = rr; cd[k] = target; cy[k] = Math.max(height(x, z), WATER - .3) + rr * .8;
+      const nk = this.H.neck, taper = u < .07 ? nk + (1 - nk) * (u / .07) : 1 - Math.pow(Math.max(0, (u - .45) / .55), 1.5) * .94;
+      let bulge = 1; for (const b of this.bulges) bulge += b.s * b.life * .9 * Math.exp(-(((target - b.d) / (r * 2.4)) ** 2));
+      const rr = r * taper * bulge; cx[k] = x; cz[k] = z; cr[k] = rr; cd[k] = target; cy[k] = Math.max(height(x, z), WATER - .3) + rr * .56;
     }
     const P = this.P, N = this.N, U = this.U, vs = r * 7.5;
     for (let k = 0; k < rings; k++) {
@@ -130,7 +166,8 @@ export class Snake {
       for (let a = 0; a <= RAD; a++) {
         const an = a / RAD * Math.PI * 2, c = Math.cos(an), s = Math.sin(an), o = (k * (RAD + 1) + a);
         const dx = sx * c + ux * s, dy = uy * s, dz = sz * c + uz * s;
-        P[o * 3] = cx[k] + sx * c * cr[k] + ux * s * cr[k] * .85; P[o * 3 + 1] = cy[k] + uy * s * cr[k] * .85; P[o * 3 + 2] = cz[k] + sz * c * cr[k] + uz * s * cr[k] * .85;
+        const vy = s > 0 ? .85 : .55, wx = 1 + (s < 0 ? .06 : 0);
+        P[o * 3] = cx[k] + sx * c * cr[k] * wx + ux * s * cr[k] * vy; P[o * 3 + 1] = cy[k] + uy * s * cr[k] * vy; P[o * 3 + 2] = cz[k] + sz * c * cr[k] * wx + uz * s * cr[k] * vy;
         N[o * 3] = dx; N[o * 3 + 1] = dy; N[o * 3 + 2] = dz; U[o * 2] = a / RAD + .25; U[o * 2 + 1] = cd[k] / vs;
       }
     }
@@ -139,12 +176,13 @@ export class Snake {
     // head sits at the front of the body, pitched to the slope
     const hy = Math.max(height(this.x, this.z), WATER - .3), ah = height(this.x + Math.sin(this.yaw) * r * 2, this.z + Math.cos(this.yaw) * r * 2);
     const lz = this.lunge * r * 1.2;
-    this.head.position.set(this.x + Math.sin(this.yaw) * (lz - r * .2), hy + r * .72 + this.lunge * r * .3, this.z + Math.cos(this.yaw) * (lz - r * .2));
+    this.head.position.set(this.x + Math.sin(this.yaw) * (lz - r * .2), hy + r * .55 + this.lunge * r * .3, this.z + Math.cos(this.yaw) * (lz - r * .2));
     this.head.position.y += this.rise * r * 2.2;
     this.head.rotation.set(-Math.atan2(ah - hy, r * 2) * .8 - this.lunge * .25 - this.rise * .35, this.yaw, 0, 'YXZ'); this.head.scale.setScalar(r * 1.12);
     if (this.hoodG) this.hoodG.scale.setScalar(Math.max(.01, this.hood));
     if (this.rattle) { const k = rings - 1, j = Math.max(0, k - 2), dx = cx[k] - cx[j], dz = cz[k] - cz[j]; this.rattle.position.set(cx[k], cy[k] + Math.sin(now * 60) * this.hood * .03, cz[k]); this.rattle.rotation.set(0, Math.atan2(dx, dz) + Math.PI, 0); this.rattle.scale.setScalar(Math.max(.05, cr[Math.max(0, k - 3)]) * .9); this.rattle.translateZ(0); }
-    this.eyeMat.color.setHex(this.cloud > .5 ? 0x9fb4c8 : 0xd9a21b);
+    this.eyeMat.color.setHex(this.cloud > .5 ? 0x9fb4c8 : this.eyeC);
+    this.jaw.rotation.x = Math.max(this.lunge * .7, this.gape * .8); if (this.fangs) for (const f of this.fangs) f.visible = this.jaw.rotation.x > .12;
     const tf = (now * 1.2 + this.phase * .05) % 2.2; this.tongue.visible = tf < .3; this.tongue.scale.z = Math.sin(Math.min(1, tf / .3) * Math.PI);
     if (tint) this.mat.color.copy(tint); else this.mat.color.setRGB(1, 1, 1);
   }
