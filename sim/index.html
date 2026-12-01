@@ -32,7 +32,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .tr{position:absolute;top:max(10px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));display:flex;gap:10px;align-items:flex-start}
 #mm{width:108px;height:108px;border-radius:50%;box-shadow:0 0 0 3px #0008,0 4px 14px #0008}
 .ib{pointer-events:auto;width:44px;height:44px;border-radius:14px;border:0;background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer}
-.ib svg{width:20px;height:20px}
+.ib svg{width:20px;height:20px}.ib[hidden]{display:none}
 #boost{pointer-events:auto;position:absolute;right:max(22px,env(safe-area-inset-right));bottom:max(26px,env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;
  border:2px solid #ffffff55;background:radial-gradient(circle at 40% 35%,#4fc3c8cc,#1b6d72cc);color:#fff;font:700 13px Cinzel,serif;cursor:pointer}
 #boost.on{transform:scale(.94);box-shadow:0 0 24px #4fc3c8}
@@ -70,7 +70,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="bl"><span>Food · Stamina · Health</span><span id="clock"></span></div>
  </div>
  <div class="tr"><canvas id="mm" width="216" height="216"></canvas>
-  <button class="ib" id="pauseB" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button></div>
+  <button class="ib" id="fsB" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path id="fsI" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button class="ib" id="pauseB" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button></div>
  <div id="joy"><i id="knob"></i></div>
  <div id="msg"></div>
  <button id="boost" aria-label="Boost">BOOST</button>
@@ -392,6 +392,14 @@ $('opts').addEventListener('click',e=>{const b=e.target.closest('button[data-k]'
 $('go').onclick=start;$('again').onclick=start;$('restart').onclick=start;$('resume').onclick=togglePause;$('pauseB').onclick=togglePause;
 const best=+store.get('best','0');if(best)$('bestT').textContent='Your record: '+best+' m ('+RANKS[rankOf(best)][1]+')';
 reset();requestAnimationFrame(frame);
+const FSNOTE=()=>say('Full screen not supported here','On iPhone: tap Share, then Add to Home Screen');
+{const fb=document.getElementById('fsB'),d=document,el=d.documentElement,ic=document.getElementById('fsI');
+ const isFs=()=>!!(d.fullscreenElement||d.webkitFullscreenElement),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+ if(standalone)fb.hidden=true;
+ const upd=()=>{const on=isFs();ic.setAttribute('d',on?'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5':'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');fb.setAttribute('aria-label',on?'Exit full screen':'Full screen')};
+ d.addEventListener('fullscreenchange',upd);d.addEventListener('webkitfullscreenchange',upd);
+ fb.addEventListener('click',()=>{try{if(isFs()){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}
+  const rq=el.requestFullscreen||el.webkitRequestFullscreen;if(!rq)return FSNOTE();const p=rq.call(el,{navigationUI:'hide'});if(p&&p.catch)p.catch(FSNOTE)}catch(e){FSNOTE()}});}
 }
 </script>
 </body>
