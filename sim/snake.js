@@ -8,6 +8,11 @@ export const PALS = {
   python: { base: [168, 132, 74], mid: [130, 100, 56], dark: [70, 48, 24], edge: [26, 18, 10], belly: [226, 212, 172] },
   mate: { base: [120, 128, 72], mid: [92, 104, 56], dark: [44, 56, 28], edge: [18, 22, 12], belly: [218, 216, 172] },
   baby: { base: [196, 160, 96], mid: [160, 124, 70], dark: [96, 66, 34], edge: [44, 30, 16], belly: [234, 224, 190] },
+  emerald: { base: [40, 150, 70], mid: [60, 176, 90], dark: [236, 240, 220], edge: [20, 80, 40], belly: [214, 226, 120] },
+  coral: { base: [200, 40, 32], mid: [236, 200, 60], dark: [20, 16, 14], edge: [240, 214, 80], belly: [230, 200, 150] },
+  albino: { base: [246, 236, 214], mid: [250, 244, 230], dark: [236, 190, 70], edge: [214, 160, 50], belly: [252, 248, 238] },
+  mamba: { base: [52, 54, 50], mid: [70, 72, 66], dark: [28, 28, 26], edge: [14, 14, 12], belly: [150, 150, 130] },
+  golden: { base: [222, 170, 50], mid: [250, 210, 90], dark: [150, 96, 20], edge: [90, 56, 10], belly: [250, 236, 170] },
 };
 const skins = {};
 const skin = n => skins[n] || (skins[n] = skinTex(PALS[n]));

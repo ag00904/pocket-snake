@@ -4,6 +4,10 @@ import { Snake } from './snake.js';
 import { Fauna } from './animals.js';
 import { eggTex } from './textures.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
+import { prof, save, levelOf, xpAt, addXP, totalStars, UPGRADES, MAXUP, upCost, buyUp, SKINS, ACH, stat, rollDaily, dailyDefs, claimDaily, bump, nextAch } from './progress.js';
+import { CHAPTERS, ALL, byId, MissionRun } from './missions.js';
+import { rockGeo, slopeAt } from './world.js';
+import { PALS } from './snake.js';
 
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem('sim_' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sim_' + k, v); } catch (e) { } } };
@@ -18,7 +22,7 @@ const RANKS = [[0, 'Hatchling'], [4, 'Juvenile'], [8, 'Adult'], [14, 'Python'], 
 const rankOf = l => { let r = 0; RANKS.forEach(([m], i) => { if (l >= m) r = i; }); return r; };
 const NAMES = ['Sasha', 'Nala', 'Kaa', 'Maya', 'Zuri', 'Asha', 'Kiara', 'Esme'];
 
-let mode = 'life', state = 'start', P, player, L = null, tod = .27, camYaw = 0;
+let mode = 'life', state = 'start', P, player, L = null, tod = .27, camYaw = 0, M = null, curDef = null;
 const camPos = new THREE.Vector3(), look = new THREE.Vector3(), V = new THREE.Vector3();
 
 /* ---------- objective beacon ---------- */
@@ -76,9 +80,9 @@ function drawMap() {
   mx.fillStyle = '#fff'; mx.strokeStyle = '#000'; mx.lineWidth = 1; mx.beginPath(); const dx = W.den.x - player.x, dz = W.den.z - player.z; mx.rect(dx - 3, dz - 3, 6, 6); mx.fill(); mx.stroke();
   if (L) { if (L.mate) dot(L.mate.x, L.mate.z, '#ff7ab8', 3); for (const b of L.babies) if (b.alive) dot(b.x, b.z, '#9fe8ff', 2); }
   { // current objective, pinned to the rim when off the map
-    const t = L ? (L.stage === 'mate' ? L.mate : (L.stage === 'home' || P.carry > 0 || L.fam < 35) ? W.den : null) : null;
+    const t = L ? (L.stage === 'mate' ? L.mate : (L.stage === 'home' || P.carry > 0 || L.fam < 35) ? W.den : null) : M ? M.target : null;
     if (t) { let dx = t.x - player.x, dz = t.z - player.z; const d = Math.hypot(dx, dz), lim = (S / 2 - 9) / sc;
-      if (d > lim) { dx *= lim / d; dz *= lim / d; } mx.fillStyle = t === W.den ? '#ffc46b' : '#ff7ab8'; mx.strokeStyle = '#000'; mx.lineWidth = 1.2 / sc * 2;
+      if (d > lim) { dx *= lim / d; dz *= lim / d; } mx.fillStyle = L && t === L.mate ? '#ff7ab8' : '#ffc46b'; mx.strokeStyle = '#000'; mx.lineWidth = 1.2 / sc * 2;
       mx.beginPath(); mx.arc(dx, dz, 6 / sc, 0, 7); mx.fill(); mx.stroke(); }
   }
   mx.restore(); mx.save(); mx.translate(S / 2, S / 2); mx.rotate(-(player.yaw - camYaw)); mx.fillStyle = '#f2d38a'; mx.beginPath(); mx.moveTo(0, -11); mx.lineTo(7, 8); mx.lineTo(0, 4); mx.lineTo(-7, 8); mx.fill(); mx.restore();
@@ -88,12 +92,12 @@ function drawMap() {
 /* ---------- game setup ---------- */
 function clearLife() { if (!L) return; if (L.mate) L.mate.dispose(); L.babies.forEach(b => b.dispose()); L.eggs.forEach(e => scene.remove(e.m)); L = null; }
 function reset() {
-  clearLife(); if (player) player.dispose();
+  clearLife(); clearMission(); if (player) player.dispose();
   const life = mode === 'life';
-  player = new Snake(scene, { pal: 'python', len: life ? 9 : 2.5 }); player.kind = 'player';
+  player = new Snake(scene, { pal: prof.skin || 'python', len: mode === 'mission' ? curDef.len : life ? 9 : 2.5 }); player.kind = 'player';
   const sp = landPoint(1.2, 10, .5, W.den, 16, 11) || [W.den.x + 12, W.den.z, 0];
   player.place(sp[0], sp[1], Math.atan2(W.den.x - sp[0], W.den.z - sp[1]));
-  P = { food: 100, sta: 100, hp: 100, eaten: 0, maxLen: player.len, t: 0, rank: rankOf(player.len), strikeT: 0, cd: 0, carry: 0, inv: 0 };
+  P = { food: 100, sta: 100, hp: 100, eaten: 0, maxLen: player.len, t: 0, rank: rankOf(player.len), strikeT: 0, cd: 0, carry: 0, inv: 0, xp: 0, coins: 0, combo: 0, lastEat: -9 };
   camYaw = player.yaw; camPos.set(player.x - Math.sin(camYaw) * 8, height(player.x, player.z) + 5, player.z - Math.cos(camYaw) * 8);
   fauna.spawnAll(player.x, player.z); tod = .27;
   if (life) {
@@ -102,12 +106,13 @@ function reset() {
     L.mate = new Snake(scene, { pal: 'mate', len: 8, girth: .95 }); L.mate.place(mp[0], mp[1], rnd(0, 6)); L.mate.kind = 'mate'; L.mate.wx = mp[0]; L.mate.wz = mp[1];
   }
 }
-function start(m) { mode = m; ensureAudio(); reset(); state = 'play'; showOv(null); lock(true); $('fam').hidden = mode !== 'life'; if (mode === 'life') say('Find a mate', 'Follow the light beam. The pink dot on your map is ' + L.name); else say('Hatchling', 'Find something small to eat'); }
+function start(m) { mode = m; ensureAudio(); reset(); state = 'play'; showOv(null); lock(true); $('fam').hidden = mode !== 'life'; $('mis').hidden = true; if (mode === 'life') say('Find a mate', 'Follow the light beam. The pink dot on your map is ' + L.name); else say('Hatchling', 'Find something small to eat'); }
 function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.hidden = o.id !== id; }
 function togglePause() { if (state === 'play') { state = 'pause'; showOv('paused'); lock(false); } else if (state === 'pause') { state = 'play'; showOv(null); lock(true); } }
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
 function die(why) {
   state = 'over'; player.alive = false; lock(false); tone(300, 60, .8, 'sawtooth'); buzz([120, 60, 200]);
+  if (mode === 'mission' && M) { M.over = true; return setTimeout(() => missionEnd(why), 1200); }
   const best = +store.get('best', '0'); if (P.maxLen > best) store.set('best', P.maxLen.toFixed(1));
   $('oT').textContent = why;
   $('oS').textContent = mode === 'life' ? `${L.raised} young raised over ${L.season} season${L.season > 1 ? 's' : ''}.` : 'You reached ' + RANKS[rankOf(P.maxLen)][1] + '.' + (P.maxLen > best ? ' New record!' : '');
@@ -153,7 +158,7 @@ function lifeUpdate(dt) {
       const alive = L.babies.filter(b => b.alive);
       if (!alive.length) { L.babies.forEach(b => b.dispose()); L.babies = []; L.stage = 'nest'; L.t = 25; say('Your young were lost', L.name + ' will lay again soon'); }
       else if (L.t < 0) {
-        L.raised += alive.length; L.babies.forEach(b => b.dispose()); L.babies = []; L.season++; L.stage = 'nest'; L.t = 20;
+        L.raised += alive.length; celebrate(bump('young', alive.length)); reward(40 * alive.length, 10 * alive.length, 'Young raised'); L.babies.forEach(b => b.dispose()); L.babies = []; L.season++; L.stage = 'nest'; L.t = 20;
         say(alive.length + ' young grew up', 'They slither off to start their own lives. Season ' + L.season + ' begins'); tone(330, 990, 1, 'sine', .18);
       }
     }
@@ -181,15 +186,15 @@ function update(dt, now) {
   const jm = Math.min(1, Math.hypot(joy.x, joy.y));
   if (jm > .15) { const sy = Math.sin(camYaw), cy = Math.cos(camYaw), dx = sy * joy.y - cy * joy.x, dz = cy * joy.y + sy * joy.x; let d = Math.atan2(dx, dz) - player.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); turn = Math.max(-1, Math.min(1, d * 2.2)); want = jm; }
   const swim = height(player.x, player.z) < WATER - .15;
-  if (boost && P.sta > 2 && want > 0) P.sta -= 26 * dt; else { boost = false; P.sta = Math.min(100, P.sta + 14 * dt); }
+  if (boost && P.sta > 2 && want > 0) P.sta -= 26 * (1 - .12 * prof.up.sta) * dt; else { boost = false; P.sta = Math.min(100, P.sta + 14 * dt); }
   if (strikeReq && P.cd <= 0 && P.sta > 8) { P.strikeT = .32; P.cd = .85; P.sta -= 8; hiss(); buzz(15); }
   strikeReq = false; P.cd -= dt;
-  const top = (5 + Math.sqrt(player.len) * .9) * (boost ? 1.75 : 1) * (swim ? .65 : 1);
+  const top = (5 + Math.sqrt(player.len) * .9) * (boost ? 1.75 : 1) * (swim ? .65 : 1) * (1 + .06 * prof.up.spd);
   player.yaw += turn * 2.7 * dt * Math.min(1, .4 + player.spd / 4);
   if (P.strikeT > 0) { P.strikeT -= dt; player.spd = Math.max(player.spd, top * 2.2); player.lunge = Math.sin((1 - P.strikeT / .32) * Math.PI); } else player.lunge = 0;
   player.move(dt, want * top, W.obstacles);
   // survival
-  P.food -= dt * (1 + player.len * .03 + (boost ? 1.4 : 0));
+  P.food -= dt * (1 + player.len * .03 + (boost ? 1.4 : 0)) * (1 - .1 * prof.up.met);
   if (P.food <= 0) { P.food = 0; P.hp -= dt * 6; } else if (P.food > 40) P.hp = Math.min(100, P.hp + dt * 3);
   P.inv -= dt; if (P.hp <= 0) return die(P.food <= 0 ? 'You starved' : 'You were killed');
   // eating and striking
@@ -198,23 +203,23 @@ function update(dt, now) {
     if (a.dead || !a.g.visible) continue; const d = Math.hypot(a.x - hx, a.z - hz);
     if (a.S.kind === 'prey') {
       if (a.y > 1.2) continue;
-      if (d < r * 1.5 + a.S.size * .6 + (P.strikeT > 0 ? r * 1.8 : 0)) {
+      if (d < r * 1.5 + a.S.size * .6 + (P.strikeT > 0 ? r * (1.8 + .35 * prof.up.ven) : 0)) {
         if (rk >= a.S.min) eat(a); else if (!a.warn) { a.warn = 1; say('Too big to swallow', 'Grow to ' + RANKS[a.S.min][1] + ' to hunt ' + a.S.label); }
       }
     } else if (P.strikeT > 0 && d < r * 3 + 1.2 && a.y < (a.S.air ? 3.5 : 9) && !a.hitCd) {
-      fauna.hit(a); a.hitCd = 1; setTimeout(() => a.hitCd = 0, 600); tone(200, 120, .2, 'square', .1); buzz([20, 20, 40]);
-      if (a.dead) { say('The ' + a.S.label + ' is gone', rk >= 3 ? 'And it made a fine meal' : 'It won\'t be back for a while'); if (rk >= 3) { P.food = Math.min(100, P.food + 40); player.len += 1; } }
+      fauna.hit(a); if (prof.up.ven >= 3 && !a.dead) fauna.hit(a); a.hitCd = 1; setTimeout(() => a.hitCd = 0, 600); tone(200, 120, .2, 'square', .1); buzz([20, 20, 40]);
+      if (a.dead) { M && M.on('kill', a.k); celebrate(bump(['kill', 'kill_' + a.k])); reward(15, 5, 'Predator defeated'); say('The ' + a.S.label + ' is gone', rk >= 3 ? 'And it made a fine meal' : 'It won\'t be back for a while'); if (rk >= 3) { P.food = Math.min(100, P.food + 40); player.len += 1; } }
       else say('You struck the ' + a.S.label, 'It retreats');
     }
   }
-  const targets = L ? [...L.eggs, ...L.babies] : [];
+  const targets = L ? [...L.eggs, ...L.babies] : M && M.eggs ? M.eggs : [];
   fauna.update(dt, now, {
     px: player.x, pz: player.z, rank: rk, player, targets,
-    take(t, a) { t.alive = false; L.lost++; if (t.kind === 'egg') { scene.remove(t.m); say('A ' + a.S.label + ' stole an egg!', 'Strike predators to drive them off'); } else { t.dispose(); say('A ' + a.S.label + ' took one of your young!', 'Stay close to protect them'); } tone(400, 150, .6, 'sawtooth', .1); buzz([100, 50, 100]); },
-    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; P.hp -= dmg; hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
+    take(t, a) { t.alive = false; if (L) L.lost++; if (t.kind === 'egg') { scene.remove(t.m); say('A ' + a.S.label + ' stole an egg!', 'Strike predators to drive them off'); } else { t.dispose(); say('A ' + a.S.label + ' took one of your young!', 'Stay close to protect them'); } tone(400, 150, .6, 'sawtooth', .1); buzz([100, 50, 100]); },
+    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; P.hp -= dmg; M && M.on('hurt'); hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
   });
-  if (L) lifeUpdate(dt);
-  if (player.len > P.maxLen) P.maxLen = player.len;
+  if (L) lifeUpdate(dt); else if (M) { if (missionUpdate(dt)) return; } else beacon.visible = false;
+  if (player.len > P.maxLen) { P.maxLen = player.len; if (P.maxLen > stat('maxLen') + .5) celebrate(bump('maxLen', +P.maxLen.toFixed(1), true)); }
   const nr = rankOf(player.len); if (nr > P.rank) { P.rank = nr; say('You evolved: ' + RANKS[nr][1], nr === 2 ? 'Deer are now on the menu' : nr >= 4 ? 'Foxes now fear you' : 'Bigger, faster, hungrier'); tone(330, 990, .9, 'sine', .18); buzz([40, 40, 40, 40, 120]); }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); }
   $('rank').textContent = RANKS[P.rank][1]; $('len').textContent = 'Length ' + player.len.toFixed(1) + ' m · ' + P.eaten + ' prey';
@@ -226,7 +231,138 @@ function eat(a) {
   player.len += a.S.grow; P.food = Math.min(100, P.food + a.S.food); P.eaten++; P.hp = Math.min(100, P.hp + 5);
   if (L && L.stage !== 'mate' && L.stage !== 'home') { P.carry = Math.min(3, P.carry + 1); if (P.carry === 1) say('Meal for the family', 'Bring it back to the den'); }
   burst(a.x, height(a.x, a.z) + .5, a.z, a.k === 'deer' ? 1.6 : 1); tone(500, 180, .18, 'square', .08); setTimeout(() => tone(260, 520, .15), 90); buzz(a.k === 'deer' ? [40, 30, 80] : 30);
+  const now = P.t; P.combo = now - P.lastEat < 4 ? P.combo + 1 : 1; P.lastEat = now;
+  const xp = Math.max(1, Math.round(a.S.food / 5)) + (P.combo - 1);
+  reward(xp, 1); if (P.combo >= 2) pop('Combo ×' + P.combo, true);
+  M && M.on('eat', a.k); celebrate(bump(['eat', 'eat_' + a.k]));
   a.warn = 0; fauna.spawn(a, player.x, player.z);
+}
+/* ---------- rewards and celebrations ---------- */
+function pop(t, combo = false) { const d = document.createElement('div'); d.className = 'pop' + (combo ? ' c' : ''); d.textContent = t; $('pops').append(d); setTimeout(() => d.remove(), 1100); }
+function toast(title, sub) { const d = document.createElement('div'); d.className = 'toast'; const b = document.createElement('b'); b.textContent = title; d.append(b, sub); $('toasts').append(d); setTimeout(() => d.remove(), 3800); }
+function reward(xp, coins, why) {
+  P.xp += xp; P.coins += coins; prof.coins += coins; const up = addXP(xp); pop('+' + xp + ' XP');
+  if (up) { toast('Level ' + up + '!', newSkinsAt(up)); tone(440, 1320, .8, 'sine', .16); buzz([30, 30, 30, 30, 90]); }
+}
+function newSkinsAt() { const s = SKINS.filter(k => k.id !== 'python' && k.need() && !prof.seen?.[k.id]); prof.seen = prof.seen || {}; s.forEach(k => prof.seen[k.id] = 1); save(); return s.length ? 'New skin unlocked: ' + s.map(k => k.name).join(', ') : 'Keep hunting to unlock more'; }
+function celebrate(res) {
+  for (const a of res.ach) { toast('Achievement: ' + a.name, a.desc + ' · +' + a.coins + ' coins'); tone(660, 1320, .5, 'sine', .14); }
+  for (const d of res.daily) toast('Daily challenge done', d.text + ' · claim ' + d.coins + ' coins in the menu');
+}
+
+/* ---------- missions ---------- */
+const LMN = { lake: 'Mirror Lake', meadow: 'Sunny Meadow', pines: 'Whispering Pines', boulder: 'Lone Boulder', peak: 'Eagle Peak' };
+const LM = {};
+{ // landmarks around the den, each marked by a ring of standing stones
+  const d = W.den, find = (test, min, max) => { for (let t = 0; t < 400; t++) { const a = Math.random() * 6.283, r = min + Math.random() * (max - min), x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r; if (Math.abs(x) > HALF * .8 || Math.abs(z) > HALF * .8) continue; const h = height(x, z); if (test(x, z, h)) return { x, z, y: h }; } return null; };
+  let lake = null, ld = 1e9, peak = null, ph = -1e9;
+  for (let x = -150; x <= 150; x += 5) for (let z = -150; z <= 150; z += 5) {
+    const px = d.x + x, pz = d.z + z; if (Math.abs(px) > HALF * .8 || Math.abs(pz) > HALF * .8) continue;
+    const h = height(px, pz), dd = Math.hypot(x, z);
+    if (h > .3 && h < 1.2 && dd > 30 && dd < ld && height(px + 6, pz) < -.5) { ld = dd; lake = { x: px, z: pz, y: h }; }
+    if (h > ph && h < 34 && dd < 150) { ph = h; peak = { x: px, z: pz, y: h }; }
+  }
+  LM.lake = lake || find((x, z, h) => h > .2 && h < 1.5, 30, 160);
+  LM.meadow = find((x, z, h) => h > 1.5 && h < 8 && forest(x, z) < .4 && slopeAt(x, z) < .4, 50, 120);
+  LM.pines = find((x, z, h) => h > 2 && h < 13 && forest(x, z) > .6, 40, 140);
+  LM.boulder = find((x, z, h) => h > 1.5 && h < 10 && slopeAt(x, z) < .5 && Math.hypot(x - (LM.meadow?.x ?? 0), z - (LM.meadow?.z ?? 0)) > 40, 70, 150);
+  LM.peak = peak;
+  const rg = rockGeo(2);
+  for (const k in LM) {
+    const p = LM[k]; if (!p) { delete LM[k]; continue; } p.name = LMN[k]; p.lm = 1;
+    const n = k === 'boulder' ? 1 : 5;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 6.283, rr = k === 'boulder' ? 0 : 3.4, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr, m = new THREE.Mesh(rg, W.rockMat);
+      const sc = k === 'boulder' ? 3.4 : .55; m.scale.set(sc, sc * (k === 'boulder' ? .9 : 2.4), sc); m.position.set(x, height(x, z) + sc * .6, z); m.rotation.y = a;
+      m.castShadow = m.receiveShadow = true; scene.add(m); if (k === 'boulder') W.obstacles.push({ x, z, r: 3.2 });
+    }
+  }
+}
+const ringGeo = new THREE.TorusGeometry(1.9, .17, 10, 36);
+const playerTgt = { get x() { return player.x; }, get z() { return player.z; }, alive: true, kind: 'player' };
+function makeEgg(x, z) { const m = new THREE.Mesh(eggGeo, eggMat); m.scale.set(1, 1.3, 1); m.castShadow = true; m.position.set(x, height(x, z) + .32, z); scene.add(m); return { x, z, alive: true, kind: 'egg', m }; }
+function clearMission() { if (!M) return; (M.rings || []).forEach(r => scene.remove(r)); (M.eggs || []).forEach(e => scene.remove(e.m)); M = null; }
+function startMission(def) {
+  curDef = def; mode = 'mission'; ensureAudio(); reset(); M = new MissionRun(def);
+  const g = def.goals[0];
+  if (g.type === 'reach') M.places = g.places.filter(k => LM[k]), M.goals[0].need = M.places.length;
+  if (g.type === 'rings') {
+    M.rings = []; let x = player.x, z = player.z, dir = player.yaw;
+    for (let i = 0; i < g.n; i++) {
+      let ok = false;
+      for (let t = 0; t < 30 && !ok; t++) { const dd = dir + (t ? (Math.random() - .5) * 2.4 : (Math.random() - .5) * .9), nx = x + Math.sin(dd) * 17, nz = z + Math.cos(dd) * 17, h = height(nx, nz); if (h > .6 && h < 14 && slopeAt(nx, nz) < .9 && Math.abs(nx) < HALF * .8 && Math.abs(nz) < HALF * .8) { x = nx; z = nz; dir = dd; ok = true; } }
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshStandardMaterial({ color: 0xffc84a, emissive: 0xff9a00, emissiveIntensity: .3, metalness: .4, roughness: .3 }));
+      m.position.set(x, height(x, z) + 1.6, z); m.rotation.y = dir; scene.add(m); M.rings.push(m);
+    }
+    M.ri = 0;
+  }
+  if (g.type === 'defend') {
+    const sp = landPoint(1.2, 10, .5, W.den, 9, 6) || [W.den.x + 7, W.den.z]; player.place(sp[0], sp[1], Math.atan2(W.den.x - sp[0], W.den.z - sp[1])); camYaw = player.yaw;
+    M.eggs = []; for (let i = 0; i < g.eggs; i++) { const a = i / g.eggs * 6.283; M.eggs.push(makeEgg(W.den.x + Math.cos(a) * .55, W.den.z + Math.sin(a) * .55)); }
+    M.eggTotal = g.eggs; M.spawnT = 4;
+  }
+  if (g.type === 'survive') { tod = .76; M.goals[0].need = 100; M.spawnT = 8; }
+  for (const [k, n] of def.spawn || []) fauna.list.filter(a => a.k === k).slice(0, n).forEach((a, i) => { const p = landPoint(1, 14, .9, player, 30, 20); if (p) { a.x = p[0]; a.z = p[1]; a.dead = false; a.hp = a.S.hp; a.g.visible = true; a.st = 'roam'; a.t = 0; } });
+  state = 'play'; showOv(null); lock(true); $('fam').hidden = true; $('mis').hidden = false;
+  say(def.title, def.brief);
+}
+function sendPredator(k, tg, near) {
+  const c = fauna.list.filter(a => a.k === k && !a.dead && a.st !== 'hunt' && a.st !== 'dive'); if (!c.length) return;
+  const a = c[Math.random() * c.length | 0], ang = Math.random() * 6.283, r = k === 'eagle' ? 30 : 38;
+  a.x = near.x + Math.cos(ang) * r; a.z = near.z + Math.sin(ang) * r; a.g.visible = true; a.tg = tg;
+  if (k === 'eagle') { a.y = Math.max(0, height(a.x, a.z)) + 22; a.st = 'dive'; } else a.st = 'hunt';
+}
+function missionUpdate(dt) {
+  const g = M.goals[0]; let tgt = null, beam = false;
+  if (g.type === 'grow') M.set('grow', Math.min(g.need, +player.len.toFixed(1)));
+  if (g.type === 'reach') { const k = M.places[g.have]; tgt = LM[k]; beam = true; if (tgt && dist(player, tgt) < 9) { M.on('reach'); toast('Landmark found', tgt.name); reward(20, 5); tone(520, 1040, .4, 'sine', .14); } }
+  if (g.type === 'rings') {
+    const r = M.rings[M.ri]; M.rings.forEach((m, i) => { m.visible = i >= M.ri; m.material.emissiveIntensity = i === M.ri ? .9 + Math.sin(P.t * 6) * .3 : .25; m.rotation.z = Math.sin(P.t * 2 + i) * .05; });
+    if (r) { tgt = r.position; beam = false; if (Math.hypot(player.x - r.position.x, player.z - r.position.z) < 2.7) { M.on('rings'); M.ri++; pop('Ring ' + M.ri + '/' + g.n); tone(700 + M.ri * 60, 1100 + M.ri * 60, .2, 'sine', .12); buzz(15); } }
+  }
+  if (g.type === 'eat' || g.type === 'kill') { let bd = 1e9; for (const a of fauna.list) if (!a.dead && (a.k === g.k || (g.k === 'any' && a.S.kind === 'prey' && rankOf(player.len) >= a.S.min))) { const d = dist(a, player); if (d < bd) { bd = d; tgt = a; } } }
+  if (g.type === 'defend') {
+    tgt = W.den; beam = dist(player, W.den) > 10; M.set('defend', Math.min(g.sec, M.t | 0));
+    M.spawnT -= dt; if (M.spawnT < 0) { M.spawnT = Math.max(5, 11 - M.t / 12); const alive = M.eggs.filter(e => e.alive); if (alive.length) sendPredator(g.threats[Math.random() * g.threats.length | 0], alive[Math.random() * alive.length | 0], W.den); }
+    if (!M.eggs.some(e => e.alive)) { M.over = true; missionEnd('All the eggs were taken'); return true; }
+  }
+  if (g.type === 'survive') {
+    const prog = Math.min(100, ((tod - .76 + 1) % 1) / .46 * 100); M.set('survive', prog | 0);
+    M.spawnT -= dt; if (M.spawnT < 0) { M.spawnT = 16; sendPredator('wolf', playerTgt, player); }
+  }
+  M.target = tgt;
+  beacon.visible = !!tgt && beam; if (beam && tgt) { beacon.position.set(tgt.x, (tgt.y ?? height(tgt.x, tgt.z)) + 28, tgt.z); beacon.material.color.setHex(0xffc46b); }
+  // HUD
+  $('mT').textContent = M.def.title;
+  const gl = M.goals.map(x => { const lab = x.type === 'reach' ? (M.places[x.have] ? 'Go to ' + LM[M.places[x.have]].name : 'All landmarks found') : x.label; const unit = x.type === 'grow' ? ' m' : x.type === 'survive' ? '%' : x.type === 'defend' ? ' s' : '';
+    return `<div class="g"><span>${lab}</span><span>${x.have}${unit} / ${x.need}${unit}</span></div><div class="bar"><i style="width:${Math.min(100, x.have / x.need * 100)}%"></i></div>`; }).join('');
+  if (gl !== M.lastG) { $('mG').innerHTML = gl; M.lastG = gl; }
+  const tl = M.def.limit ? M.def.limit - M.t : M.t, fm = s => (Math.max(0, s) / 60 | 0) + ':' + String(Math.max(0, s) % 60 | 0).padStart(2, '0');
+  $('mTime').textContent = (M.def.limit ? 'Time left ' : 'Time ') + fm(tl) + (M.def.par ? ' · ★ under ' + fm(M.def.par) : '') + (M.eggs ? ' · eggs ' + M.eggs.filter(e => e.alive).length + '/' + M.eggTotal : '');
+  const res = M.step(dt);
+  if (res) { missionEnd(res === 'win' ? null : res); return true; }
+  return false;
+}
+function missionEnd(fail) {
+  state = 'over'; lock(false); beacon.visible = false; const def = M.def, fm = s => (s / 60 | 0) + ':' + String(s % 60 | 0).padStart(2, '0');
+  $('r3').textContent = fm(M.t);
+  if (fail) {
+    $('rT').textContent = 'Mission failed'; $('rS').innerHTML = ''; $('rM').textContent = fail + '. You keep the XP you earned.'; $('r1').textContent = P.xp; $('r2').textContent = P.coins;
+    $('rNext').hidden = true; $('rRetry').textContent = 'Try again'; $('rL').hidden = true; tone(300, 120, .6, 'sawtooth', .1);
+  } else {
+    const st = M.stars(M.eggs ? { eggs: M.eggs.filter(e => e.alive).length, eggTotal: M.eggTotal } : {}), prev = prof.stars[def.id] || 0, first = !prev;
+    const mult = (first ? 1 : .35) * (1 + .25 * (st - 1)), xp = Math.round(def.xp * mult), coins = Math.round(def.coins * mult);
+    if (st > prev) { prof.stars[def.id] = st; save(); celebrate(bump('stars', st - prev)); }
+    celebrate(bump('missions'));
+    const lvBefore = levelOf(prof.xp); prof.coins += coins; const up = addXP(xp);
+    $('rT').textContent = 'Mission complete'; $('rS').innerHTML = [1, 2, 3].map(i => `<span class="${i <= st ? '' : 'off'}" style="animation-delay:${i * .25}s">★</span>`).join('');
+    $('rM').textContent = st === 3 ? 'Flawless. A perfect hunt.' : st === 2 ? 'Great work. Replay for the third star: ' + (M.eggs ? 'save every egg.' : 'finish without taking damage.') : 'Done! Beat ' + (M.eggs ? 'it saving more eggs' : 'the par time') + ' for more stars.';
+    $('r1').textContent = '+' + (xp + P.xp); $('r2').textContent = '+' + (coins + P.coins);
+    $('rL').hidden = !up; if (up) $('rL').textContent = 'Level up! You are now level ' + up + '. ' + newSkinsAt(up);
+    const nx = ALL[def.index + 1]; $('rNext').hidden = !nx; if (nx) $('rNext').textContent = 'Next: ' + nx.title; $('rRetry').textContent = 'Replay';
+    tone(523, 1046, .5, 'sine', .16); setTimeout(() => tone(659, 1318, .6, 'sine', .16), 250); buzz([40, 40, 40, 40, 120]);
+  }
+  showOv('mres');
 }
 
 /* ---------- render ---------- */
@@ -262,8 +398,59 @@ $('opts').innerHTML = OPTS.map(([k, l, vs]) => `<div class="row"><span>${l}</spa
 const sync = () => { for (const b of document.querySelectorAll('#opts button')) b.setAttribute('aria-pressed', cfg[b.dataset.k] === b.dataset.v); }; sync();
 $('opts').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; cfg[b.dataset.k] = b.dataset.v; store.set(b.dataset.k, b.dataset.v); sync(); });
 $('goLife').onclick = () => start('life'); $('goSurv').onclick = () => start('survival');
-$('again').onclick = () => start(mode); $('restart').onclick = () => start(mode); $('resume').onclick = togglePause; $('pauseB').onclick = togglePause;
-$('menuB').onclick = $('menuB2').onclick = () => { state = 'start'; lock(false); showOv('start'); };
+/* ---------- hub ---------- */
+const nextMission = () => ALL.find((m, i) => !prof.stars[m.id] && (i === 0 || prof.stars[ALL[i - 1].id])) || null;
+const unlocked = m => m.index === 0 || !!prof.stars[ALL[m.index - 1].id];
+const swatch = id => { const p = PALS[id]; const c = a => `rgb(${a.join(',')})`; return `linear-gradient(90deg,${c(p.dark)},${c(p.base)} 30%,${c(p.mid)} 55%,${c(p.edge)} 70%,${c(p.base)})`; };
+let tab = 'tPlay';
+function hub(t = tab) {
+  tab = t; rollDaily();
+  for (const b of document.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', b.dataset.t === t);
+  for (const el of document.querySelectorAll('.tab')) el.hidden = el.id !== t;
+  const lv = levelOf(prof.xp), a = xpAt(lv), b = xpAt(lv + 1);
+  $('hLv').textContent = lv; $('hXp').style.width = ((prof.xp - a) / (b - a) * 100) + '%'; $('hXpT').textContent = (prof.xp - a) + ' / ' + (b - a) + ' XP to level ' + (lv + 1);
+  $('hCoins').textContent = prof.coins; $('hStars').textContent = totalStars() + '/' + ALL.length * 3;
+  const nm = nextMission(); const c = $('cont');
+  c.innerHTML = nm ? `Continue: ${nm.title}<small>Chapter ${nm.chapter + 1} · ${CHAPTERS[nm.chapter].name} · mission ${nm.index + 1} of ${ALL.length}</small>` : 'All missions complete<small>Replay any mission for three stars</small>';
+  c.onclick = () => nm ? brief(nm) : hub('tMis');
+  if (t === 'tPlay') {
+    const dd = dailyDefs(), h = 24 - new Date().getHours();
+    $('dReset').textContent = 'new in ' + h + ' h';
+    $('daily').innerHTML = dd.map(d => `<div class="item ${d.claimed ? 'done' : ''}"><span>${d.text} <small>· ${d.coins} coins</small></span>${d.claimed ? '<small>Claimed</small>' : d.have >= d.n ? `<button class="sm" data-claim="${d.id}">Claim</button>` : `<small>${d.have}/${d.n}</small>`}<div class="bar"><i style="width:${d.have / d.n * 100}%"></i></div></div>`).join('');
+    const na = nextAch(); $('nextA').innerHTML = na ? `<div class="item"><span><b>${na.name}</b> <small>· ${na.desc} · ${na.coins} coins</small></span><small>${Math.min(na.have, na.n)}/${na.n}</small><div class="bar"><i style="width:${Math.min(100, na.have / na.n * 100)}%"></i></div></div>` : '<p>Every achievement unlocked. Legendary.</p>';
+  }
+  if (t === 'tMis') $('tMis').innerHTML = CHAPTERS.map((ch, ci) => `<div class="chap"><h3>${ci + 1}. ${ch.name} <small>${ch.missions.reduce((s, m) => s + (prof.stars[m.id] || 0), 0)}/12 ★</small></h3><p style="margin:0 0 8px;font-size:13px;opacity:.75">${ch.blurb}</p><div class="mgrid">${ch.missions.map(m0 => { const m = byId(m0.id), st = prof.stars[m.id] || 0, ok = unlocked(m);
+    return `<button class="mc ${nextMission() === m ? 'next' : ''}" data-m="${m.id}" ${ok ? '' : 'disabled'}><b>${m.index + 1}. ${m.title}</b><span class="st">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span><br><small>${ok ? m.goals[0].label : 'Locked: finish the previous mission'}</small></button>`; }).join('')}</div></div>`).join('');
+  if (t === 'tUp') $('tUp').innerHTML = `<p style="font-size:13px;opacity:.8;margin:0 0 6px">Spend coins from missions, challenges and achievements. You have <b>${prof.coins}</b> coins.</p>` + UPGRADES.map(u => { const lv = prof.up[u.id], cost = upCost(lv);
+    return `<div class="item"><span><b>${u.name}</b><br><small>${u.desc}</small></span>${lv >= MAXUP ? '<small>Maxed</small>' : `<button class="sm" data-up="${u.id}" ${prof.coins < cost ? 'disabled' : ''}>${cost} coins</button>`}<div class="pips">${[...Array(MAXUP)].map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>`; }).join('');
+  if (t === 'tSkin') $('tSkin').innerHTML = '<div class="skins">' + SKINS.map(k => { const ok = k.need(); return `<button class="sk ${prof.skin === k.id ? 'on' : ''}" data-skin="${k.id}" ${ok ? '' : 'disabled'}><i style="background:${swatch(k.id)}"></i>${k.name}<br><small>${prof.skin === k.id ? 'Equipped' : ok ? 'Tap to equip' : k.how}</small></button>`; }).join('') + '</div>';
+  if (t === 'tAch') $('tAch').innerHTML = `<p style="font-size:13px;opacity:.8;margin:0 0 6px">${Object.keys(prof.ach).length} of ${ACH.length} unlocked</p>` + ACH.map(a => { const h = Math.min(a.n, Math.floor(stat(a.stat))), done = !!prof.ach[a.id];
+    return `<div class="item ${done ? 'done' : ''}"><span><b>${a.name}</b> <small>· ${a.desc}</small></span><small>${done ? 'Unlocked' : h + '/' + a.n}</small><div class="bar"><i style="width:${h / a.n * 100}%"></i></div></div>`; }).join('');
+}
+function brief(m) {
+  $('bCh').textContent = 'Chapter ' + (m.chapter + 1) + ' · ' + CHAPTERS[m.chapter].name + ' · mission ' + (m.index + 1);
+  $('bT').textContent = m.title; $('bB').textContent = m.brief;
+  $('bG').innerHTML = m.goals.map(g => `<div>◆ ${g.label}${g.n && g.type !== 'grow' ? ' (' + g.n + ')' : ''}${g.type === 'reach' ? ': ' + g.places.map(k => LMN[k]).join(', ') : ''}${m.limit ? ' within ' + (m.limit / 60 | 0) + ':' + String(m.limit % 60).padStart(2, '0') : ''}</div>`).join('');
+  const def = m.goals[0].type === 'defend';
+  $('bS2').textContent = '★ ' + (def ? 'Save at least half the eggs' : m.par ? 'Finish in under ' + (m.par / 60 | 0) + ':' + String(m.par % 60).padStart(2, '0') : 'Finish the mission');
+  $('bS3').textContent = '★ ' + (def ? 'Save every egg' : 'Take no damage');
+  const st = prof.stars[m.id] || 0; $('bR').textContent = (st ? 'Best: ' + '★'.repeat(st) + ' · replay reward ' : 'Reward ') + 'up to ' + Math.round(m.xp * (st ? .35 : 1) * 1.5) + ' XP and ' + Math.round(m.coins * (st ? .35 : 1) * 1.5) + ' coins';
+  $('bGo').onclick = () => startMission(m); showOv('brief');
+}
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) hub(b.dataset.t); });
+$('start').addEventListener('click', e => {
+  const m = e.target.closest('[data-m]'); if (m) return brief(byId(m.dataset.m));
+  const u = e.target.closest('[data-up]'); if (u) { if (buyUp(u.dataset.up)) { tone(520, 880, .25, 'sine', .14); } return hub('tUp'); }
+  const k = e.target.closest('[data-skin]'); if (k) { prof.skin = k.dataset.skin; save(); return hub('tSkin'); }
+  const c = e.target.closest('[data-claim]'); if (c) { const n = claimDaily(c.dataset.claim); if (n) { ensureAudio(); tone(660, 1320, .4, 'sine', .14); } return hub('tPlay'); }
+});
+$('bBack').onclick = () => { showOv('start'); hub('tMis'); };
+$('rNext').onclick = () => { const nx = ALL[curDef.index + 1]; nx ? brief(nx) : (showOv('start'), hub('tMis')); };
+$('rRetry').onclick = () => startMission(curDef);
+$('rBoard').onclick = () => { clearMission(); state = 'start'; showOv('start'); hub('tMis'); };
+hub('tPlay');
+$('again').onclick = () => start(mode); $('restart').onclick = () => mode === 'mission' ? startMission(curDef) : start(mode); $('resume').onclick = togglePause; $('pauseB').onclick = togglePause;
+$('menuB').onclick = $('menuB2').onclick = () => { clearMission(); state = 'start'; lock(false); showOv('start'); hub(); };
 const best = +store.get('best', '0'); if (best) $('bestT').textContent = 'Your record: ' + best + ' m (' + RANKS[rankOf(best)][1] + ')';
 { // full screen
   const fb = $('fsB'), d = document, el = d.documentElement, ic = $('fsI');
@@ -283,4 +470,4 @@ mode = 'survival'; reset(); requestAnimationFrame(frame);
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))
     .then(() => { try { if (G.nature) W.loadNature(G.nature); fauna.useModels(G); lt.textContent = 'Animals and nature models by Quaternius (CC0)'; } catch (e) { console.error(e); lt.textContent = 'Using built-in models'; } window.__models = G; });
 }
-window.__sim = { get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
+window.__sim = { get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };

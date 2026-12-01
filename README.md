@@ -23,6 +23,7 @@ A 3D Snake game built for phones. Plain HTML/JS with [Three.js](https://threejs.
 An open-world 3D snake life simulator. Play it at https://ag00904.github.io/pocket-snake/sim/
 
 **Modes**
+- **Missions:** 16 missions over 4 chapters (Hatchling Days, Rule the Meadow, Predator Season, Apex): hunting, landmark exploration, ring races, fox and wolf fights, defending eggs from foxes and eagles, surviving a night of wolves, big-game hunts and growth goals. Each mission awards 1 to 3 stars (finish, beat par time or save eggs, take no damage), XP and coins, and unlocks the next.
 - **Snake Life:** find a mate and lead them home, guard the eggs, feed your family by bringing prey back to the den, and raise your young through the seasons while foxes and eagles hunt them.
 - **Survival:** start as a hatchling and evolve: Hatchling → Juvenile → Adult → Python → Anaconda → Titanoboa.
 
@@ -34,6 +35,13 @@ An open-world 3D snake life simulator. Play it at https://ag00904.github.io/pock
 - Day/night cycle with sky glow, sunsets, fog, shadows and real-time sky reflections
 - A smooth-skinned python with a generated scale pattern, a shaped head, slit-pupil eyes and a flicking tongue
 - 8 species: mouse, frog, rabbit, quail (flies off) and deer/stag as prey; fox, wolf and eagle as predators
+
+**Progression** (saved on the device, across all modes)
+- Snake level and XP; coins; mission stars
+- Upgrades: Swift scales (speed), Venom strike (reach and damage), Endurance (stamina), Slow metabolism (hunger)
+- 6 skins unlocked by level, stars and achievements: ball python, emerald boa, coral snake, albino, black mamba, golden serpent
+- 12 achievements, 3 daily challenges with coin rewards, eating combos and XP pop-ups
+- The menu hub always shows the next mission, daily progress and the closest achievement
 
 **Controls:** drag anywhere to steer, Boost to sprint, Strike to lunge (keyboard: WASD/arrows, Shift, Space).
 

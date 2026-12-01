@@ -69,8 +69,53 @@ h2{font:700 30px/1.1 Cinzel,serif;margin:0 0 10px}
 .stat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:6px 0 16px}
 .stat b{display:block;font:700 22px Cinzel,serif}.stat small{opacity:.7;font-size:12px}
 button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#mis{margin-top:12px;padding:10px 12px;border-radius:12px;background:#0d140dcc;border:1px solid #f2d38a55;font-size:12.5px}
+#mis[hidden]{display:none}
+#mis b{display:block;font:700 14px Cinzel,serif;color:#f2d38a;margin-bottom:4px}
+#mG .g{display:flex;justify-content:space-between;gap:8px}#mG .bar{height:6px;margin:3px 0 6px}#mG .bar i{background:linear-gradient(90deg,#c9a23b,#f2d38a)}
+#mTime{opacity:.8;font-variant-numeric:tabular-nums}
+#toasts{position:absolute;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center;width:min(360px,60vw)}
+.toast{background:#0f170fee;border:1px solid #f2d38a88;border-radius:12px;padding:8px 14px;font-size:13px;text-align:center;animation:tin .35s ease-out;box-shadow:0 6px 20px #0008}
+.toast b{display:block;color:#f2d38a;font:700 14px Cinzel,serif}
+@keyframes tin{from{transform:translateY(-12px);opacity:0}}
+#pops{position:absolute;left:0;right:0;top:58%;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.pop{font:700 20px Cinzel,serif;color:#f2d38a;text-shadow:0 2px 8px #000;animation:pop 1.1s ease-out forwards}
+.pop.c{color:#ff9c5a;font-size:24px}
+@keyframes pop{from{transform:translateY(10px);opacity:0}20%{opacity:1}to{transform:translateY(-50px);opacity:0}}
+.hub{width:min(520px,100%)}
+.prof{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:12px;align-items:center;margin-bottom:10px;text-align:center}
+.prof b{display:block;font:700 22px/1 Cinzel,serif;color:#f2d38a}.prof small{font-size:11px;opacity:.7}
+.lvl b{font-size:28px}.xpb{height:10px;border-radius:6px;background:#0008;overflow:hidden}.xpb i{display:block;height:100%;background:linear-gradient(90deg,#c9a23b,#f2d38a)}
+.tabs{display:flex;gap:4px;margin:10px 0 14px;overflow-x:auto;padding-bottom:2px}
+.tabs button{flex:1 0 auto;min-height:40px;border:0;border-radius:10px;background:#ffffff12;color:var(--ink);font:600 13px Rubik,sans-serif;cursor:pointer;white-space:nowrap;padding:0 9px}
+.tabs button[aria-selected=true]{background:var(--acc);color:#1b1206}
+.tab[hidden]{display:none}.tab{text-align:left}
+.tab h3{font:700 15px Cinzel,serif;margin:16px 0 6px;display:flex;justify-content:space-between;align-items:baseline}.tab h3 small{font:400 11px Rubik,sans-serif;opacity:.6}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.mode{min-height:64px;border-radius:14px;border:1px solid var(--line);background:#ffffff0d;color:var(--ink);cursor:pointer;text-align:left;padding:10px 12px}
+.mode b{display:block;font:700 15px Cinzel,serif}.mode small{opacity:.7;font-size:12px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.item .bar{grid-column:1/-1;height:6px;margin:0}.item .bar i{background:linear-gradient(90deg,#c9a23b,#f2d38a)}
+.item small{opacity:.7}.item.done{opacity:.55}
+.sm{min-height:36px;padding:0 12px;border-radius:10px;border:0;background:var(--acc);color:#1b1206;font:600 13px Rubik,sans-serif;cursor:pointer;white-space:nowrap}
+.sm:disabled{background:#ffffff1a;color:#ffffff88;cursor:default}
+.chap{margin:6px 0 14px}.chap h3{margin-top:4px}
+.mgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.mc{min-height:70px;border-radius:12px;border:1px solid var(--line);background:#ffffff0d;color:var(--ink);text-align:left;padding:9px 11px;cursor:pointer;font:500 13px Rubik,sans-serif}
+.mc b{display:block;font:700 14px Cinzel,serif}.mc .st{color:#f2d38a;letter-spacing:2px}.mc:disabled{opacity:.4;cursor:default}.mc.next{border-color:#f2d38a;box-shadow:0 0 0 1px #f2d38a inset}
+.pips{display:flex;gap:4px}.pips i{width:14px;height:6px;border-radius:3px;background:#ffffff22}.pips i.on{background:#f2d38a}
+.skins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.sk{border-radius:12px;border:1px solid var(--line);background:#ffffff0d;color:var(--ink);padding:8px;cursor:pointer;font:500 12px Rubik,sans-serif;text-align:center}
+.sk i{display:block;height:44px;border-radius:22px;margin-bottom:6px}.sk.on{border-color:#f2d38a;box-shadow:0 0 0 1px #f2d38a inset}.sk:disabled{opacity:.5;cursor:default}
+.eyebrow{opacity:.7;font-size:12px}.goals{text-align:left;margin:0 0 10px;font-size:14px}.goals div{padding:4px 0;border-bottom:1px solid var(--line)}
+.starsx{list-style:none;padding:0;margin:0 0 10px;text-align:left;font-size:13px;opacity:.85}.starsx li{padding:2px 0}
+.rew{color:#f2d38a}
+.stars{font-size:44px;letter-spacing:8px;color:#f2d38a;margin:4px 0 8px}.stars span{display:inline-block;animation:sp .5s ease-out backwards}.stars span.off{color:#ffffff30}
+@keyframes sp{from{transform:scale(2.2);opacity:0}}
+.lvup{color:#7fe0c0;font-weight:600}
+@media(prefers-reduced-motion:reduce){.stars span,.pop,.toast{animation:none}}
 @media(pointer:fine){.act{display:none}}
-@media(max-width:600px){#mm{width:92px;height:92px}}
+@media(max-width:600px){#mm{width:92px;height:92px}#msg{top:44%;font-size:22px}#msg small{font-size:14px}}
 </style>
 </head>
 <body>
@@ -81,6 +126,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="rank" id="rank">Hatchling</div><div class="len" id="len">Length 2.5 m · 0 prey</div>
   <div class="bar f" title="Food"><i id="bF"></i></div><div class="bar s" title="Stamina"><i id="bS"></i></div><div class="bar h" title="Health"><i id="bH"></i></div>
   <div class="bl"><span>Food · Stamina · Health</span><span id="clock"></span></div>
+  <div id="mis" hidden><b id="mT"></b><div id="mG"></div><span id="mTime"></span></div>
   <div id="fam" hidden><b id="fObj"></b><span id="fInfo"></span><div class="bar m" title="Family food"><i id="bFam"></i></div><span style="opacity:.75">Family food</span></div>
  </div>
  <div class="tr"><canvas id="mm" width="216" height="216"></canvas>
@@ -91,21 +137,49 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
  </div>
  <div id="joy"><i id="knob"></i></div>
  <div id="msg"></div>
+ <div id="toasts"></div><div id="pops"></div>
  <div class="act"><button id="boost" aria-label="Boost">BOOST</button><button id="strike" aria-label="Strike">STRIKE</button></div>
 </div>
 
-<section class="ov" id="start"><div class="card">
- <h1>Serpent</h1><p>Live the life of a snake in the wild.</p>
- <button class="big" id="goLife">Snake Life<small>Find a mate, raise a family, protect your den</small></button>
- <button class="big b2" id="goSurv" style="margin-top:10px">Survival<small>Start as a hatchling. Eat, grow and evolve</small></button>
- <ul class="how">
-  <li><b>Phone:</b> drag anywhere to steer. Hold Boost to sprint, tap Strike to lunge.</li>
-  <li><b>Keyboard:</b> W/↑ move, A/D or ←/→ turn, Shift sprint, Space strike.</li>
-  <li><b>Prey:</b> mice, frogs, rabbits, quail and, from Adult, deer.</li>
-  <li><b>Predators:</b> foxes, wolves and eagles hunt eggs, young and small snakes. Strike to drive them off.</li>
- </ul>
- <p id="loadT" style="font-size:12.5px;margin:10px 0 0;color:#f2d38a"></p><p id="bestT" style="font-size:13px;margin-top:6px"></p>
+<section class="ov" id="start"><div class="card hub">
+ <div class="prof">
+  <div class="lvl"><b id="hLv">1</b><small>Level</small></div>
+  <div class="xpw"><div class="xpb"><i id="hXp"></i></div><small id="hXpT"></small></div>
+  <div class="cur"><b id="hCoins">0</b><small>Coins</small></div><div class="cur"><b id="hStars">0</b><small>Stars</small></div>
+ </div>
+ <h1>Serpent</h1>
+ <nav class="tabs" role="tablist"><button data-t="tPlay" aria-selected="true">Play</button><button data-t="tMis">Missions</button><button data-t="tUp">Upgrades</button><button data-t="tSkin">Skins</button><button data-t="tAch">Awards</button></nav>
+ <div class="tab" id="tPlay">
+  <button class="big" id="cont"></button>
+  <div class="modes"><button class="mode" id="goLife"><b>Snake Life</b><small>Find a mate, raise a family</small></button><button class="mode" id="goSurv"><b>Survival</b><small>Hatchling to Titanoboa</small></button></div>
+  <h3>Daily challenges <small id="dReset"></small></h3><div id="daily"></div>
+  <h3>Next achievement</h3><div id="nextA"></div>
+  <details class="how"><summary>How to play</summary><ul>
+   <li><b>Phone:</b> drag anywhere to steer. Hold Boost to sprint, tap Strike to lunge.</li>
+   <li><b>Keyboard:</b> W/↑ move, A/D or ←/→ turn, Shift sprint, Space strike.</li>
+   <li><b>Prey:</b> mice, frogs, rabbits, quail and, from Adult, deer. Catch them in quick succession for combos.</li>
+   <li><b>Predators:</b> foxes, wolves and eagles hunt eggs, young and small snakes. Strike to drive them off.</li>
+  </ul></details>
+ </div>
+ <div class="tab" id="tMis" hidden></div>
+ <div class="tab" id="tUp" hidden></div>
+ <div class="tab" id="tSkin" hidden></div>
+ <div class="tab" id="tAch" hidden></div>
+ <p id="loadT" style="font-size:12.5px;margin:12px 0 0;color:#f2d38a"></p><p id="bestT" style="font-size:13px;margin:4px 0 0"></p>
  <a class="alt" href="../">Back to classic Snake</a>
+</div></section>
+<section class="ov" id="brief" hidden><div class="card">
+ <small id="bCh" class="eyebrow"></small><h2 id="bT"></h2><p id="bB"></p>
+ <div id="bG" class="goals"></div>
+ <ul class="starsx"><li>★ Complete the mission</li><li id="bS2"></li><li id="bS3"></li></ul>
+ <p id="bR" class="rew"></p>
+ <button class="big" id="bGo">Start mission</button><button class="alt" id="bBack">Back to missions</button>
+</div></section>
+<section class="ov" id="mres" hidden><div class="card">
+ <h2 id="rT"></h2><div class="stars" id="rS"></div><p id="rM"></p>
+ <div class="stat"><div><b id="r1">0</b><small>XP</small></div><div><b id="r2">0</b><small>Coins</small></div><div><b id="r3">0:00</b><small>Time</small></div></div>
+ <p id="rL" class="lvup" hidden></p>
+ <button class="big" id="rNext">Next mission</button><button class="alt" id="rRetry">Replay</button><button class="alt" id="rBoard">Mission board</button>
 </div></section>
 <section class="ov" id="paused" hidden><div class="card">
  <h2>Paused</h2><div id="opts"></div>
