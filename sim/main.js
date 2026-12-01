@@ -45,10 +45,10 @@ addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Escape' 
 addEventListener('keyup', e => keys[e.code] = false);
 const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 }; let boostT = false, strikeReq = false;
 const jEl = $('joy'), kn = $('knob');
-const look = { id: null, x: 0, y: 0, t: -9 }; let camOff = 0, camPitch = 0, senseReq = false, hideReq = false, abilReq = false;
-cv.addEventListener('pointerdown', e => { if (e.clientX > innerWidth * .55 && look.id === null && state === 'play') { look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY; return; } if (joy.id !== null) return; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0; jEl.style.display = 'block'; jEl.style.left = e.clientX + 'px'; jEl.style.top = e.clientY + 'px'; kn.style.transform = ''; });
-addEventListener('pointermove', e => { if (e.pointerId === look.id) { camOff -= (e.clientX - look.x) * .007; camPitch = Math.max(-.6, Math.min(1.2, camPitch + (e.clientY - look.y) * .006)); look.x = e.clientX; look.y = e.clientY; look.t = P ? P.t : 0; return; } if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } joy.x = dx / m; joy.y = -dy / m; kn.style.transform = `translate(${dx}px,${dy}px)`; });
-const jEnd = e => { if (e.pointerId === look.id) { look.id = null; return; } if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; jEl.style.display = 'none'; };
+const drag = { id: null, x: 0, y: 0, t: -9 }; let camOff = 0, camPitch = 0, senseReq = false, hideReq = false, abilReq = false;
+cv.addEventListener('pointerdown', e => { if (e.clientX > innerWidth * .55 && drag.id === null && state === 'play') { drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; return; } if (joy.id !== null) return; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0; jEl.style.display = 'block'; jEl.style.left = e.clientX + 'px'; jEl.style.top = e.clientY + 'px'; kn.style.transform = ''; });
+addEventListener('pointermove', e => { if (e.pointerId === drag.id) { camOff -= (e.clientX - drag.x) * .007; camPitch = Math.max(-.6, Math.min(1.2, camPitch + (e.clientY - drag.y) * .006)); drag.x = e.clientX; drag.y = e.clientY; drag.t = P ? P.t : 0; return; } if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } joy.x = dx / m; joy.y = -dy / m; kn.style.transform = `translate(${dx}px,${dy}px)`; });
+const jEnd = e => { if (e.pointerId === drag.id) { drag.id = null; return; } if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; jEl.style.display = 'none'; };
 addEventListener('pointerup', jEnd); addEventListener('pointercancel', jEnd);
 const bB = $('boost'), sB = $('strike');
 bB.addEventListener('pointerdown', e => { e.stopPropagation(); boostT = true; bB.classList.add('on'); });
@@ -449,8 +449,8 @@ function render(dt, now) {
   player.render(now, player.alive ? null : V.set(.45, .4, .38));
   if (L) { if (L.mate) L.mate.render(now); for (const b of L.babies) if (b.alive) b.render(now); }
   for (const p of PT) if (p.l > 0) { p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.l -= dt * 1.3; p.m.scale.setScalar(Math.max(p.l, .01)); if (p.l <= 0) p.m.visible = false; }
-  if (look.id === null && P && P.t - look.t > 1.5 && player.spd > .5) { camOff *= 1 - Math.min(1, dt * 1.2); camPitch *= 1 - Math.min(1, dt * 1.2); }
-  let d = player.yaw + camOff - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * Math.min(1, dt * (state === 'start' ? .3 : look.id !== null ? 12 : 3)); if (state === 'start') camYaw += dt * .12;
+  if (drag.id === null && P && P.t - drag.t > 1.5 && player.spd > .5) { camOff *= 1 - Math.min(1, dt * 1.2); camPitch *= 1 - Math.min(1, dt * 1.2); }
+  let d = player.yaw + camOff - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * Math.min(1, dt * (state === 'start' ? .3 : drag.id !== null ? 12 : 3)); if (state === 'start') camYaw += dt * .12;
   const hy = Math.max(height(player.x, player.z), WATER - .3), dist = 5 + r * 13 + player.len * .1, ht = 2.6 + r * 8 + player.len * .05;
   V.set(player.x - Math.sin(camYaw) * dist * (1 - camPitch * .25), 0, player.z - Math.cos(camYaw) * dist * (1 - camPitch * .25)); V.y = Math.max(height(V.x, V.z) + 1.2, hy + ht * (1 + camPitch), WATER + .8);
   { // pull the camera in front of tree canopies
