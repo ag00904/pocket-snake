@@ -20,11 +20,19 @@ A 3D Snake game built for phones. Plain HTML/JS with [Three.js](https://threejs.
 `index.html` (the game), `three.module.min.js` (Three.js r170), `sw.js` (offline cache), `manifest.json` and icons (PWA).
 
 ## Serpent: Snake Simulator (`/sim/`)
-An open-world 3D survival mode. Play it at https://ag00904.github.io/pocket-snake/sim/
-- 360 m procedural world: hills, lakes, snowy mountains, forests, rocks and grass
-- Day/night cycle (5 minutes per day) with sunsets, fog and a sky dome
-- A patterned python that slithers freely, with a third-person chase camera that avoids trees
-- Prey with simple AI that flees from you: mice, frogs, rabbits and (from Adult) deer
-- Hunger, stamina and health; evolve from Hatchling → Juvenile → Adult → Python → Anaconda → Titanoboa
-- Phone controls: floating joystick (drag anywhere) and a Boost button. Keyboard: WASD/arrows + Shift
-- Rotating minimap, Low/Medium/High graphics settings, sound and vibration
+An open-world 3D snake life simulator. Play it at https://ag00904.github.io/pocket-snake/sim/
+
+**Modes**
+- **Snake Life:** find a mate and lead them home, guard the eggs, feed your family by bringing prey back to the den, and raise your young through the seasons while foxes and eagles hunt them.
+- **Survival:** start as a hatchling and evolve: Hatchling → Juvenile → Adult → Python → Anaconda → Titanoboa.
+
+**World and characters** (all generated in code, no downloaded assets)
+- 400 m terrain with lakes, forests, meadows and snowy peaks; detailed ground, bark, leaf, needle and water textures
+- Leafy and pine trees, bushes, rocks, fallen logs, flowers, and dense GPU grass that sways in the wind
+- Day/night cycle with sky glow, sunsets, fog, shadows and real-time sky reflections
+- A smooth-skinned python with a generated scale pattern, a shaped head, slit-pupil eyes and a flicking tongue
+- 7 species: mouse, frog, rabbit, quail (flies off) and deer as prey; fox and eagle as predators
+
+**Controls:** drag anywhere to steer, Boost to sprint, Strike to lunge (keyboard: WASD/arrows, Shift, Space).
+
+**Code:** `sim/main.js` (game logic and modes), `sim/world.js` (terrain, sky, vegetation), `sim/snake.js` (snake body), `sim/animals.js` (species and AI), `sim/textures.js` (generated textures).

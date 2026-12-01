@@ -1,0 +1,271 @@
+import * as THREE from '../three.module.min.js';
+import { createWorld, height, landPoint, forest, WS, HALF, WATER, rnd } from './world.js';
+import { Snake } from './snake.js';
+import { Fauna } from './animals.js';
+import { eggTex } from './textures.js';
+
+const $ = id => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem('sim_' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sim_' + k, v); } catch (e) { } } };
+const cfg = { q: store.get('q', matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1') };
+
+const cv = $('gl');
+const R = new THREE.WebGLRenderer({ canvas: cv, antialias: cfg.q !== 'l', powerPreference: 'high-performance' });
+R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1; R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(58, 1, .1, 1500);
+const W = createWorld(scene, R, cfg.q), fauna = new Fauna(scene);
+const RANKS = [[0, 'Hatchling'], [4, 'Juvenile'], [8, 'Adult'], [14, 'Python'], [24, 'Anaconda'], [40, 'Titanoboa']];
+const rankOf = l => { let r = 0; RANKS.forEach(([m], i) => { if (l >= m) r = i; }); return r; };
+const NAMES = ['Sasha', 'Nala', 'Kaa', 'Maya', 'Zuri', 'Asha', 'Kiara', 'Esme'];
+
+let mode = 'life', state = 'start', P, player, L = null, tod = .27, camYaw = 0;
+const camPos = new THREE.Vector3(), look = new THREE.Vector3(), V = new THREE.Vector3();
+
+/* ---------- objective beacon ---------- */
+const beacon = new THREE.Mesh(new THREE.CylinderGeometry(.35, .35, 60, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: .28, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+beacon.visible = false; scene.add(beacon);
+/* ---------- eggs ---------- */
+const eggMat = new THREE.MeshStandardMaterial({ map: eggTex(), roughness: .55 }), eggGeo = new THREE.SphereGeometry(.22, 16, 12);
+
+/* ---------- particles ---------- */
+const PT = []; const pg = new THREE.TetrahedronGeometry(.1);
+for (let i = 0; i < 36; i++) { const m = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: i % 2 ? 0xf2d38a : 0xffffff, emissive: 0x553300 })); m.visible = false; scene.add(m); PT.push({ m, v: new THREE.Vector3(), l: 0 }); }
+function burst(x, y, z, s = 1) { PT.forEach(p => { p.m.position.set(x, y, z); p.v.set(rnd(-3, 3) * s, rnd(2, 6) * s, rnd(-3, 3) * s); p.l = 1; p.m.visible = true; }); }
+
+/* ---------- input ---------- */
+const keys = {};
+addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Escape' || e.code === 'KeyP') togglePause(); if (e.code === 'Space') { strikeReq = true; e.preventDefault(); } });
+addEventListener('keyup', e => keys[e.code] = false);
+const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 }; let boostT = false, strikeReq = false;
+const jEl = $('joy'), kn = $('knob');
+cv.addEventListener('pointerdown', e => { if (joy.id !== null) return; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0; jEl.style.display = 'block'; jEl.style.left = e.clientX + 'px'; jEl.style.top = e.clientY + 'px'; kn.style.transform = ''; });
+addEventListener('pointermove', e => { if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } joy.x = dx / m; joy.y = -dy / m; kn.style.transform = `translate(${dx}px,${dy}px)`; });
+const jEnd = e => { if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; jEl.style.display = 'none'; };
+addEventListener('pointerup', jEnd); addEventListener('pointercancel', jEnd);
+const bB = $('boost'), sB = $('strike');
+bB.addEventListener('pointerdown', e => { e.stopPropagation(); boostT = true; bB.classList.add('on'); });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => bB.addEventListener(ev, () => { boostT = false; bB.classList.remove('on'); }));
+sB.addEventListener('pointerdown', e => { e.stopPropagation(); strikeReq = true; });
+
+/* ---------- audio, haptics, wake lock ---------- */
+let ac = null; const ensureAudio = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { } };
+function tone(f1, f2, d, type = 'triangle', vol = .14) { if (cfg.sound !== '1' || !ac) return; try { const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime; o.type = type; o.frequency.setValueAtTime(f1, n); o.frequency.exponentialRampToValueAtTime(f2, n + d); g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + d); o.connect(g).connect(ac.destination); o.start(n); o.stop(n + d + .02); } catch (e) { } }
+function hiss() { if (cfg.sound !== '1' || !ac) return; try { const n = ac.currentTime, b = ac.createBuffer(1, ac.sampleRate * .35, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'highpass'; f.frequency.value = 3000; g.gain.value = .12; s.buffer = b; s.connect(f).connect(g).connect(ac.destination); s.start(n); } catch (e) { } }
+const buzz = p => { if (cfg.buzz === '1' && navigator.vibrate) try { navigator.vibrate(p); } catch (e) { } };
+let wl = null; async function lock(on) { try { if (on && !wl && 'wakeLock' in navigator) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => wl = null); } else if (!on && wl) { const w = wl; wl = null; await w.release(); } } catch (e) { } }
+
+/* ---------- HUD ---------- */
+let msgT = 0; function say(t, sub = '') { const m = $('msg'); m.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; m.append(s); } m.classList.add('on'); msgT = 3; }
+function hurtFlash() { const h = $('hurt'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); }
+const mm = $('mm'), mx = mm.getContext('2d'), mapImg = document.createElement('canvas'); mapImg.width = mapImg.height = 200;
+{
+  const g = mapImg.getContext('2d'), d = g.createImageData(200, 200);
+  for (let j = 0; j < 200; j++) for (let i = 0; i < 200; i++) {
+    const x = (i / 200 - .5) * WS, z = (j / 200 - .5) * WS, h = height(x, z), o = (j * 200 + i) * 4, f = forest(x, z) > .52;
+    const c = h < 0 ? [40, 96, 124] : h < 1.1 ? [206, 186, 136] : h < 18 ? (f ? [46, 84, 38] : [84 + h * 3, 128 + h * 2, 56]) : h < 28 ? [128, 122, 114] : [236, 236, 240];
+    d.data.set([...c, 255], o);
+  }
+  g.putImageData(d, 0, 0);
+}
+function dot(x, z, c, r) { mx.fillStyle = c; mx.beginPath(); mx.arc(x - player.x, z - player.z, r, 0, 7); mx.fill(); }
+function drawMap() {
+  const S = 216, sc = S / 130; mx.save(); mx.clearRect(0, 0, S, S); mx.beginPath(); mx.arc(S / 2, S / 2, S / 2, 0, 7); mx.clip();
+  mx.translate(S / 2, S / 2); mx.rotate(-camYaw + Math.PI); mx.scale(sc, sc); mx.drawImage(mapImg, -HALF - player.x, -HALF - player.z, WS, WS);
+  const rk = rankOf(player.len);
+  for (const a of fauna.list) { if (a.dead || Math.hypot(a.x - player.x, a.z - player.z) > 70) continue; dot(a.x, a.z, a.S.kind === 'pred' ? '#ff3b2f' : rk >= a.S.min ? '#ffd27a' : '#bbbbbb', a.S.kind === 'pred' ? 2.6 : 1.5); }
+  mx.fillStyle = '#fff'; mx.strokeStyle = '#000'; mx.lineWidth = 1; mx.beginPath(); const dx = W.den.x - player.x, dz = W.den.z - player.z; mx.rect(dx - 3, dz - 3, 6, 6); mx.fill(); mx.stroke();
+  if (L) { if (L.mate) dot(L.mate.x, L.mate.z, '#ff7ab8', 3); for (const b of L.babies) dot(b.x, b.z, '#9fe8ff', 2); }
+  mx.restore(); mx.save(); mx.translate(S / 2, S / 2); mx.rotate(-(player.yaw - camYaw)); mx.fillStyle = '#f2d38a'; mx.beginPath(); mx.moveTo(0, -11); mx.lineTo(7, 8); mx.lineTo(0, 4); mx.lineTo(-7, 8); mx.fill(); mx.restore();
+  mx.strokeStyle = '#0008'; mx.lineWidth = 4; mx.beginPath(); mx.arc(S / 2, S / 2, S / 2 - 2, 0, 7); mx.stroke();
+}
+
+/* ---------- game setup ---------- */
+function clearLife() { if (!L) return; if (L.mate) L.mate.dispose(); L.babies.forEach(b => b.dispose()); L.eggs.forEach(e => scene.remove(e.m)); L = null; }
+function reset() {
+  clearLife(); if (player) player.dispose();
+  const life = mode === 'life';
+  player = new Snake(scene, { pal: 'python', len: life ? 9 : 2.5 }); player.kind = 'player';
+  const sp = landPoint(1.2, 10, .5, W.den, 16, 11) || [W.den.x + 12, W.den.z, 0];
+  player.place(sp[0], sp[1], Math.atan2(W.den.x - sp[0], W.den.z - sp[1]));
+  P = { food: 100, sta: 100, hp: 100, eaten: 0, maxLen: player.len, t: 0, rank: rankOf(player.len), strikeT: 0, cd: 0, carry: 0, inv: 0 };
+  camYaw = player.yaw; camPos.set(player.x - Math.sin(camYaw) * 8, height(player.x, player.z) + 5, player.z - Math.cos(camYaw) * 8);
+  fauna.spawnAll(player.x, player.z); tod = .27;
+  if (life) {
+    L = { stage: 'mate', mate: null, name: NAMES[Math.random() * NAMES.length | 0], court: 0, eggs: [], babies: [], fam: 100, t: 0, season: 1, raised: 0, lost: 0 };
+    const mp = landPoint(1.2, 12, .7, W.den, 110, 60) || landPoint(1.2, 12, .7);
+    L.mate = new Snake(scene, { pal: 'mate', len: 8, girth: .95 }); L.mate.place(mp[0], mp[1], rnd(0, 6)); L.mate.kind = 'mate'; L.mate.wx = mp[0]; L.mate.wz = mp[1];
+  }
+}
+function start(m) { mode = m; ensureAudio(); reset(); state = 'play'; showOv(null); lock(true); $('fam').hidden = mode !== 'life'; if (mode === 'life') say('Find a mate', 'Follow the light beam. The pink dot on your map is ' + L.name); else say('Hatchling', 'Find something small to eat'); }
+function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.hidden = o.id !== id; }
+function togglePause() { if (state === 'play') { state = 'pause'; showOv('paused'); lock(false); } else if (state === 'pause') { state = 'play'; showOv(null); lock(true); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+function die(why) {
+  state = 'over'; player.alive = false; lock(false); tone(300, 60, .8, 'sawtooth'); buzz([120, 60, 200]);
+  const best = +store.get('best', '0'); if (P.maxLen > best) store.set('best', P.maxLen.toFixed(1));
+  $('oT').textContent = why;
+  $('oS').textContent = mode === 'life' ? `${L.raised} young raised over ${L.season} season${L.season > 1 ? 's' : ''}.` : 'You reached ' + RANKS[rankOf(P.maxLen)][1] + '.' + (P.maxLen > best ? ' New record!' : '');
+  $('o1').textContent = P.eaten; $('o2').textContent = P.maxLen.toFixed(1) + ' m'; const s = P.t | 0; $('o3').textContent = (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0');
+  setTimeout(() => showOv('over'), 1300);
+}
+
+/* ---------- Snake Life: the family cycle ---------- */
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+function layEggs() {
+  const n = 4 + (L.season > 1 ? 2 : 0);
+  for (let i = 0; i < n; i++) { const a = i / n * 6.28, x = W.den.x + Math.cos(a) * .5, z = W.den.z + Math.sin(a) * .5, m = new THREE.Mesh(eggGeo, eggMat); m.scale.set(1, 1.3, 1); m.castShadow = true; m.position.set(x, W.den.y + .35, z); scene.add(m); L.eggs.push({ x, z, alive: true, kind: 'egg', m }); }
+  L.stage = 'incubate'; L.t = 100; say(L.name + ' laid ' + n + ' eggs', 'Guard the den and bring food until they hatch'); tone(400, 800, .6, 'sine', .15);
+}
+function lifeUpdate(dt) {
+  const m = L.mate; L.t -= dt;
+  if (L.stage === 'mate') {
+    const wt = { x: m.wx + Math.sin(P.t * .2) * 8, z: m.wz + Math.cos(P.t * .2) * 8 }; m.steer(dt, wt.x, wt.z, 1.5, W.obstacles);
+    if (dist(player, m) < 6) { L.court += dt; if (L.court > 2.5) { L.stage = 'home'; say('You found ' + L.name + '!', 'Lead your mate home to the den'); tone(500, 1000, .8, 'sine', .16); buzz([30, 40, 30]); } } else L.court = Math.max(0, L.court - dt);
+  } else if (L.stage === 'home') {
+    const bx = player.x - Math.sin(player.yaw) * 4, bz = player.z - Math.cos(player.yaw) * 4, d = Math.hypot(bx - m.x, bz - m.z);
+    m.steer(dt, bx, bz, Math.min(12, d * 1.6), W.obstacles);
+    if (dist(m, W.den) < 7 && dist(player, W.den) < 12) { L.stage = 'nest'; L.t = 8; say('Home at last', L.name + ' is settling into the den'); }
+  } else {
+    // mate stays by the den; babies wander near their mother
+    const a = P.t * .25; m.steer(dt, W.den.x + Math.cos(a) * 3, W.den.z + Math.sin(a) * 3, 1.2, W.obstacles);
+    for (const b of L.babies) { if (!b.alive) continue; if (!b.tg || Math.random() < dt * .3) b.tg = { x: m.x + rnd(-6, 6), z: m.z + rnd(-6, 6) }; b.steer(dt, b.tg.x, b.tg.z, dist(b, m) > 9 ? 4 : 1.6, W.obstacles); b.len = Math.min(4, b.len + dt * .008); }
+    L.fam = Math.max(0, L.fam - dt * (.45 + L.babies.filter(b => b.alive).length * .12));
+    if (dist(player, W.den) < 7 && P.carry > 0) { L.fam = Math.min(100, L.fam + P.carry * 22); say('You fed your family', P.carry + ' meal' + (P.carry > 1 ? 's' : '') + ' brought home'); P.carry = 0; tone(600, 900, .3); buzz(30); }
+    if (L.stage === 'nest' && L.t < 0) layEggs();
+    if (L.stage === 'incubate') {
+      if (L.fam > 0) L.t -= 0; else L.t += dt; // hatching stalls if the family is starving
+      for (const e of L.eggs) if (e.alive) e.m.rotation.z = L.t < 10 ? Math.sin(P.t * 18 + e.x) * .25 : 0;
+      if (L.t < 0) {
+        const alive = L.eggs.filter(e => e.alive);
+        L.eggs.forEach(e => scene.remove(e.m)); L.eggs = [];
+        for (const e of alive) { const b = new Snake(scene, { pal: 'baby', len: 1.2, girth: .9 }); b.place(e.x, e.z, rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); burst(e.x, W.den.y + .4, e.z, .5); }
+        if (alive.length) { L.stage = 'raise'; L.t = 150; say(alive.length + ' babies hatched!', 'Protect them from foxes and eagles'); tone(500, 1200, 1, 'sine', .16); buzz([40, 40, 40, 40, 100]); }
+        else { L.stage = 'nest'; L.t = 25; say('No eggs survived', L.name + ' will lay again soon'); }
+      }
+    }
+    if (L.stage === 'raise') {
+      const alive = L.babies.filter(b => b.alive);
+      if (!alive.length) { L.babies.forEach(b => b.dispose()); L.babies = []; L.stage = 'nest'; L.t = 25; say('Your young were lost', L.name + ' will lay again soon'); }
+      else if (L.t < 0) {
+        L.raised += alive.length; L.babies.forEach(b => b.dispose()); L.babies = []; L.season++; L.stage = 'nest'; L.t = 20;
+        say(alive.length + ' young grew up', 'They slither off to start their own lives. Season ' + L.season + ' begins'); tone(330, 990, 1, 'sine', .18);
+      }
+    }
+    if (L.fam <= 0 && Math.random() < dt * .02) say('Your family is starving', 'Eat prey, then return to the den');
+  }
+  // beacon on the current objective
+  let bt = null;
+  if (L.stage === 'mate') bt = m; else if (L.stage === 'home' || P.carry > 0 || L.fam < 35) bt = W.den;
+  beacon.visible = !!bt && (bt !== W.den || dist(player, W.den) > 8);
+  if (bt) { beacon.position.set(bt.x, (bt.y ?? height(bt.x, bt.z)) + 28, bt.z); beacon.material.color.setHex(bt === m ? 0xff7ab8 : 0xffc46b); }
+  // HUD
+  const obj = { mate: 'Find a mate (pink beam)', home: 'Lead ' + L.name + ' home to the den', nest: L.name + ' is preparing a nest', incubate: 'Guard the eggs · hatch in ' + Math.max(0, L.t | 0) + 's', raise: 'Raise your young · grown in ' + Math.max(0, L.t | 0) + 's' }[L.stage];
+  $('fObj').textContent = obj;
+  $('fInfo').textContent = `${L.name} · ${L.eggs.filter(e => e.alive).length} eggs · ${L.babies.filter(b => b.alive).length} young · carrying ${P.carry}`;
+  $('bFam').style.width = L.fam + '%';
+}
+
+/* ---------- main update ---------- */
+function update(dt, now) {
+  P.t += dt; tod = (tod + dt / 300) % 1;
+  const r = player.radius();
+  let want = 0, turn = 0, boost = keys.ShiftLeft || keys.ShiftRight || boostT;
+  if (keys.KeyW || keys.ArrowUp) want = 1; if (keys.KeyA || keys.ArrowLeft) turn += 1; if (keys.KeyD || keys.ArrowRight) turn -= 1;
+  if ((keys.KeyS || keys.ArrowDown) && !want) want = .35; if (turn && !want) want = .6;
+  const jm = Math.min(1, Math.hypot(joy.x, joy.y));
+  if (jm > .15) { const sy = Math.sin(camYaw), cy = Math.cos(camYaw), dx = sy * joy.y - cy * joy.x, dz = cy * joy.y + sy * joy.x; let d = Math.atan2(dx, dz) - player.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); turn = Math.max(-1, Math.min(1, d * 2.2)); want = jm; }
+  const swim = height(player.x, player.z) < WATER - .15;
+  if (boost && P.sta > 2 && want > 0) P.sta -= 26 * dt; else { boost = false; P.sta = Math.min(100, P.sta + 14 * dt); }
+  if (strikeReq && P.cd <= 0 && P.sta > 8) { P.strikeT = .32; P.cd = .85; P.sta -= 8; hiss(); buzz(15); }
+  strikeReq = false; P.cd -= dt;
+  const top = (5 + Math.sqrt(player.len) * .9) * (boost ? 1.75 : 1) * (swim ? .65 : 1);
+  player.yaw += turn * 2.7 * dt * Math.min(1, .4 + player.spd / 4);
+  if (P.strikeT > 0) { P.strikeT -= dt; player.spd = Math.max(player.spd, top * 2.2); player.lunge = Math.sin((1 - P.strikeT / .32) * Math.PI); } else player.lunge = 0;
+  player.move(dt, want * top, W.obstacles);
+  // survival
+  P.food -= dt * (1 + player.len * .03 + (boost ? 1.4 : 0));
+  if (P.food <= 0) { P.food = 0; P.hp -= dt * 6; } else if (P.food > 40) P.hp = Math.min(100, P.hp + dt * 3);
+  P.inv -= dt; if (P.hp <= 0) return die(P.food <= 0 ? 'You starved' : 'You were killed');
+  // eating and striking
+  const rk = rankOf(player.len), hx = player.x + Math.sin(player.yaw) * r, hz = player.z + Math.cos(player.yaw) * r;
+  for (const a of fauna.list) {
+    if (a.dead || !a.g.visible) continue; const d = Math.hypot(a.x - hx, a.z - hz);
+    if (a.S.kind === 'prey') {
+      if (a.y > 1.2) continue;
+      if (d < r * 1.5 + a.S.size * .6 + (P.strikeT > 0 ? r * 1.8 : 0)) {
+        if (rk >= a.S.min) eat(a); else if (!a.warn) { a.warn = 1; say('Too big to swallow', 'Grow to ' + RANKS[a.S.min][1] + ' to hunt ' + a.S.label); }
+      }
+    } else if (P.strikeT > 0 && d < r * 3 + 1.2 && a.y < (a.S.air ? 3.5 : 9) && !a.hitCd) {
+      fauna.hit(a); a.hitCd = 1; setTimeout(() => a.hitCd = 0, 600); tone(200, 120, .2, 'square', .1); buzz([20, 20, 40]);
+      if (a.dead) { say('The ' + a.S.label + ' is gone', rk >= 3 ? 'And it made a fine meal' : 'It won\'t be back for a while'); if (rk >= 3) { P.food = Math.min(100, P.food + 40); player.len += 1; } }
+      else say('You struck the ' + a.S.label, 'It retreats');
+    }
+  }
+  const targets = L ? [...L.eggs, ...L.babies] : [];
+  fauna.update(dt, now, {
+    px: player.x, pz: player.z, rank: rk, player, targets,
+    take(t, a) { t.alive = false; L.lost++; if (t.kind === 'egg') { scene.remove(t.m); say('A ' + a.S.label + ' stole an egg!', 'Strike predators to drive them off'); } else { t.dispose(); say('A ' + a.S.label + ' took one of your young!', 'Stay close to protect them'); } tone(400, 150, .6, 'sawtooth', .1); buzz([100, 50, 100]); },
+    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; P.hp -= dmg; hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
+  });
+  if (L) lifeUpdate(dt);
+  if (player.len > P.maxLen) P.maxLen = player.len;
+  const nr = rankOf(player.len); if (nr > P.rank) { P.rank = nr; say('You evolved: ' + RANKS[nr][1], nr === 2 ? 'Deer are now on the menu' : nr >= 4 ? 'Foxes now fear you' : 'Bigger, faster, hungrier'); tone(330, 990, .9, 'sine', .18); buzz([40, 40, 40, 40, 120]); }
+  if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); }
+  $('rank').textContent = RANKS[P.rank][1]; $('len').textContent = 'Length ' + player.len.toFixed(1) + ' m · ' + P.eaten + ' prey';
+  $('bF').style.width = P.food + '%'; $('bS').style.width = P.sta + '%'; $('bH').style.width = Math.max(0, P.hp) + '%';
+  const hh = (tod * 24 + 6) % 24; $('clock').textContent = String(hh | 0).padStart(2, '0') + ':' + String((hh % 1 * 60) | 0).padStart(2, '0');
+  sB.classList.toggle('cd', P.cd > 0);
+}
+function eat(a) {
+  player.len += a.S.grow; P.food = Math.min(100, P.food + a.S.food); P.eaten++; P.hp = Math.min(100, P.hp + 5);
+  if (L && L.stage !== 'mate' && L.stage !== 'home') { P.carry = Math.min(3, P.carry + 1); if (P.carry === 1) say('Meal for the family', 'Bring it back to the den'); }
+  burst(a.x, height(a.x, a.z) + .5, a.z, a.k === 'deer' ? 1.6 : 1); tone(500, 180, .18, 'square', .08); setTimeout(() => tone(260, 520, .15), 90); buzz(a.k === 'deer' ? [40, 30, 80] : 30);
+  a.warn = 0; fauna.spawn(a, player.x, player.z);
+}
+
+/* ---------- render ---------- */
+function render(dt, now) {
+  const r = player.radius();
+  player.render(now, player.alive ? null : V.set(.45, .4, .38));
+  if (L) { if (L.mate) L.mate.render(now); for (const b of L.babies) if (b.alive) b.render(now); }
+  for (const p of PT) if (p.l > 0) { p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.l -= dt * 1.3; p.m.scale.setScalar(Math.max(p.l, .01)); if (p.l <= 0) p.m.visible = false; }
+  let d = player.yaw - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * Math.min(1, dt * (state === 'start' ? .3 : 2.4)); if (state === 'start') camYaw += dt * .12;
+  const hy = Math.max(height(player.x, player.z), WATER - .3), dist = 5 + r * 13 + player.len * .1, ht = 2.6 + r * 8 + player.len * .05;
+  V.set(player.x - Math.sin(camYaw) * dist, 0, player.z - Math.cos(camYaw) * dist); V.y = Math.max(height(V.x, V.z) + 1.2, hy + ht, WATER + .8);
+  { // pull the camera in front of tree canopies
+    const hx = player.x, hz = player.z, hyy = hy + r * 2, near = W.canopy.filter(t => Math.abs(t.x - hx) < dist + 4 && Math.abs(t.z - hz) < dist + 4); let f = 1;
+    for (let i = 1; i <= 10 && f === 1; i++) { const q = i / 10, px = hx + (V.x - hx) * q, pz = hz + (V.z - hz) * q, py = hyy + (V.y - hyy) * q; for (const t of near) { const dx = px - t.x, dz = pz - t.z; if (dx * dx + dz * dz < t.r * t.r && py > t.y0 - 1 && py < t.y1) { f = Math.max(.25, (i - 1) / 10); break; } } }
+    if (f < 1) { V.set(hx + (V.x - hx) * f, 0, hz + (V.z - hz) * f); V.y = Math.max(height(V.x, V.z) + .8, hyy + ht * f); }
+  }
+  camPos.lerp(V, Math.min(1, dt * 5)); cam.position.copy(camPos);
+  look.set(player.x + Math.sin(player.yaw) * 3, hy + r * 2 + .4, player.z + Math.cos(player.yaw) * 3); cam.lookAt(look);
+  W.update(dt, now, player.x, hy, player.z, tod); W.sky.position.copy(cam.position);
+  beacon.material.opacity = .18 + Math.sin(now * 3) * .08;
+  mmT -= dt; if (mmT <= 0 && state !== 'start') { mmT = .15; drawMap(); }
+  R.render(scene, cam);
+}
+let mmT = 0;
+function resize() { R.setPixelRatio(Math.min(devicePixelRatio, cfg.q === 'h' ? 2 : cfg.q === 'm' ? 1.5 : 1)); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+const clock = new THREE.Clock();
+function frame() { const dt = Math.min(clock.getDelta(), .05), now = clock.elapsedTime; if (state === 'play') update(dt, now); render(dt, now); requestAnimationFrame(frame); }
+
+/* ---------- menus ---------- */
+const OPTS = [['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
+$('opts').innerHTML = OPTS.map(([k, l, vs]) => `<div class="row"><span>${l}</span><div class="seg">${vs.map(([v, t]) => `<button data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('') + '<p style="font-size:13px;margin:10px 0 0">Graphics changes apply after a reload.</p>';
+const sync = () => { for (const b of document.querySelectorAll('#opts button')) b.setAttribute('aria-pressed', cfg[b.dataset.k] === b.dataset.v); }; sync();
+$('opts').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; cfg[b.dataset.k] = b.dataset.v; store.set(b.dataset.k, b.dataset.v); sync(); });
+$('goLife').onclick = () => start('life'); $('goSurv').onclick = () => start('survival');
+$('again').onclick = () => start(mode); $('restart').onclick = () => start(mode); $('resume').onclick = togglePause; $('pauseB').onclick = togglePause;
+$('menuB').onclick = $('menuB2').onclick = () => { state = 'start'; lock(false); showOv('start'); };
+const best = +store.get('best', '0'); if (best) $('bestT').textContent = 'Your record: ' + best + ' m (' + RANKS[rankOf(best)][1] + ')';
+{ // full screen
+  const fb = $('fsB'), d = document, el = d.documentElement, ic = $('fsI');
+  const isFs = () => !!(d.fullscreenElement || d.webkitFullscreenElement);
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) fb.hidden = true;
+  const upd = () => ic.setAttribute('d', isFs() ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+  d.addEventListener('fullscreenchange', upd); d.addEventListener('webkitfullscreenchange', upd);
+  const note = () => say('Full screen not supported here', 'On iPhone: tap Share, then Add to Home Screen');
+  fb.onclick = () => { try { if (isFs()) return (d.exitFullscreen || d.webkitExitFullscreen).call(d); const rq = el.requestFullscreen || el.webkitRequestFullscreen; if (!rq) return note(); const p = rq.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(note); } catch (e) { note(); } };
+}
+mode = 'survival'; reset(); requestAnimationFrame(frame);
+window.__sim = { get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
