@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pocket Snake</title>
+<meta name="description" content="A retro handheld-style Snake game. Play in your browser or install it as an app.">
+<meta name="theme-color" content="#ff8a1f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: playful, tactile, a toy you want to pick up.
+   IDEA: a pocket LCD handheld from the 90s, held in the hand.
+   PICTURE: the device itself: shell, glowing pea-green screen, d-pad and A button.
+   COLOUR and TYPE: tangerine plastic shell, pea LCD, charcoal pixels; Silkscreen + Rubik.
+   LAYOUT: device centred, info strip under it; stacks naturally on phones. */
+:root{color-scheme:light dark;
+ --bg:light-dark(#fff4e6,#1c140d);--ink:light-dark(#2a1a0c,#f6e6d2);
+ --shell:light-dark(#ff8a1f,#d9661a);--shell2:light-dark(#e36d0a,#a84a0c);
+ --lcd:#b8c76f;--lcd2:#a3b35c;--px:#2b3312;--px2:#4a5520;--food:#7a2410;--muted:light-dark(#7a5a3c,#c7a98a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+h1{font:700 clamp(32px,6vw,48px)/1.05 Silkscreen,monospace;margin:24px 0 4px;text-wrap:balance}
+.sub{margin:0 0 18px;color:var(--muted);font-size:15px;text-align:center;padding:0 16px}
+.dev{width:min(440px,94vw);background:linear-gradient(160deg,var(--shell),var(--shell2));border-radius:28px 28px 72px 28px;padding:22px 22px 28px;box-shadow:0 18px 40px -12px #0006,inset 0 2px 0 #fff5,inset 0 -6px 0 #0002}
+.bezel{background:#3b3a44;border-radius:14px 14px 34px 14px;padding:16px 18px 12px}
+.hud{display:flex;justify-content:space-between;font:400 13px Silkscreen,monospace;color:#d8d6e6;margin-bottom:8px}
+.scr{position:relative;aspect-ratio:1;background:var(--lcd);border-radius:4px;box-shadow:inset 0 0 0 2px var(--lcd2),inset 0 6px 14px #0003}
+canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--px);font-family:Silkscreen,monospace;background:#b8c76fd9;padding:16px}
+.ov[hidden]{display:none}
+.ov b{font-size:clamp(24px,7vw,34px);line-height:1.05}.ov span{font-size:13px}
+.brand{font:700 13px Silkscreen,monospace;color:#d8d6e6;margin-top:8px;letter-spacing:.02em}
+.ctl{display:flex;justify-content:space-between;align-items:center;margin-top:22px;gap:12px}
+.pad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px)}
+.pad button{background:#2f2e36;border:0;color:#9e9cae;font-size:18px;cursor:pointer;touch-action:manipulation}
+.pad .u{grid-area:1/2;border-radius:8px 8px 0 0}.pad .l{grid-area:2/1;border-radius:8px 0 0 8px}.pad .c{grid-area:2/2;border-radius:0;pointer-events:none}
+.pad .r{grid-area:2/3;border-radius:0 8px 8px 0}.pad .d{grid-area:3/2;border-radius:0 0 8px 8px}
+.ab{display:flex;flex-direction:column;align-items:center;gap:10px}
+.a{width:72px;height:72px;border-radius:50%;border:0;background:#b3243a;color:#fff;font:700 14px Silkscreen,monospace;box-shadow:0 5px 0 #6e1322;cursor:pointer;touch-action:manipulation}
+.a:active,.pad button:active{transform:translateY(2px)}
+.sm{display:flex;gap:8px}
+.sm button{min-height:44px;padding:0 12px;border-radius:22px;border:0;background:#3b3a44;color:#e7e5f2;font:400 12px Silkscreen,monospace;cursor:pointer}
+.sm button[aria-pressed=true]{background:#2b3312;color:var(--lcd)}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.info{width:min(440px,94vw);margin:22px 0 32px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;text-align:center}
+.info div{padding:10px 6px;border-top:2px solid var(--shell)}
+.info b{display:block;font:700 20px Silkscreen,monospace}.info small{color:var(--muted);font-size:13px}
+.keys{color:var(--muted);font-size:14px;margin:-16px 16px 32px;text-align:center;max-width:440px}
+@media(prefers-reduced-motion:reduce){.a:active,.pad button:active{transform:none}}
+</style>
+</head>
+<body>
+<h1>Snake</h1>
+<p class="sub">Eat the berries, grow longer, don't bite yourself.</p>
+
+<div class="dev">
+ <div class="bezel">
+  <div class="hud"><span id="sc">Score 0</span><span id="hi">Best 0</span></div>
+  <div class="scr" id="scr">
+   <canvas id="cv" width="400" height="400" aria-label="Snake game board" role="img"></canvas>
+   <div class="ov" id="ov"><b id="ovT">Snake</b><span id="ovS">Press Start, Space or tap A</span></div>
+  </div>
+  <div class="brand">POCKET&nbsp;SNAKE</div>
+ </div>
+ <div class="ctl">
+  <div class="pad" aria-label="Direction pad">
+   <button class="u" data-d="up" aria-label="Up">▲</button>
+   <button class="l" data-d="left" aria-label="Left">◀</button>
+   <button class="c" tabindex="-1" aria-hidden="true"></button>
+   <button class="r" data-d="right" aria-label="Right">▶</button>
+   <button class="d" data-d="down" aria-label="Down">▼</button>
+  </div>
+  <div class="ab">
+   <button class="a" id="go" aria-label="Start or pause">A</button>
+   <div class="sm">
+    <button id="wrap" aria-pressed="false" title="Pass through walls">Walls</button>
+   </div>
+  </div>
+ </div>
+</div>
+
+<div class="info">
+ <div><b id="len">3</b><small>Length</small></div>
+ <div><b id="spd">1</b><small>Speed</small></div>
+ <div><b id="best2">0</b><small>Best (this device)</small></div>
+</div>
+<p class="keys">Arrows or WASD to steer, Space or P to pause. On a phone, swipe on the screen or use the pad. Speed goes up every 5 berries.</p>
+
+<script>
+{
+const N=20,cv=document.getElementById('cv'),x=cv.getContext('2d'),C=cv.width/N;
+const $=id=>document.getElementById(id);
+const D={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+let snake,dir,queue,food,score,state='idle',timer=null,wrap=false,best=0;
+try{best=+localStorage.getItem('snakeBest')||0;wrap=localStorage.getItem('snakeWrap')==='1'}catch(e){}
+
+function setWrap(){$('wrap').textContent=wrap?'Wrap':'Walls';$('wrap').setAttribute('aria-pressed',wrap)}
+function speed(){return 1+Math.floor(score/5)}
+function interval(){return Math.max(55,140-(speed()-1)*12)}
+function hud(){$('sc').textContent='Score '+score;$('hi').textContent='Best '+best;$('best2').textContent=best;$('len').textContent=snake.length;$('spd').textContent=speed()}
+
+function reset(){
+ snake=[[9,10],[8,10],[7,10]];dir='right';queue=[];score=0;placeFood();hud();draw();
+}
+function placeFood(){
+ const free=[];for(let i=0;i<N;i++)for(let j=0;j<N;j++)if(!snake.some(s=>s[0]===i&&s[1]===j))free.push([i,j]);
+ food=free[Math.floor(Math.random()*free.length)];
+}
+function opposite(a,b){return D[a][0]===-D[b][0]&&D[a][1]===-D[b][1]}
+function turn(d){
+ if(state==='idle'||state==='over'){start();}
+ const last=queue.length?queue[queue.length-1]:dir;
+ if(d!==last&&!opposite(d,last)&&queue.length<3)queue.push(d);
+}
+function step(){
+ if(queue.length)dir=queue.shift();
+ let [hx,hy]=snake[0];hx+=D[dir][0];hy+=D[dir][1];
+ if(wrap){hx=(hx+N)%N;hy=(hy+N)%N}
+ else if(hx<0||hy<0||hx>=N||hy>=N)return over();
+ const eat=food&&hx===food[0]&&hy===food[1];
+ const body=eat?snake:snake.slice(0,-1);
+ if(body.some(s=>s[0]===hx&&s[1]===hy))return over();
+ snake.unshift([hx,hy]);
+ if(eat){const s0=speed();score++;if(snake.length===N*N)return over(true);placeFood();if(speed()!==s0)loop()}
+ else snake.pop();
+ hud();draw();
+}
+function loop(){clearInterval(timer);timer=setInterval(step,interval())}
+function start(){
+ if(state==='over'||state==='idle')reset();
+ state='run';$('ov').hidden=true;loop();
+}
+function pause(){
+ if(state==='run'){state='pause';clearInterval(timer);show('Paused','Space or A to resume')}
+ else if(state==='pause'){state='run';$('ov').hidden=true;loop()}
+ else start();
+}
+function over(win){
+ clearInterval(timer);state='over';
+ const nb=score>best;if(nb){best=score;try{localStorage.setItem('snakeBest',best)}catch(e){}}
+ hud();draw();show(win?'You win!':'Game over',(nb?'New best: ':'Score: ')+score+' · tap A to play again');
+}
+function show(t,s){$('ovT').textContent=t;$('ovS').textContent=s;$('ov').hidden=false}
+
+function cell(i,j,c,inset){x.fillStyle=c;x.fillRect(i*C+inset,j*C+inset,C-inset*2,C-inset*2)}
+function draw(){
+ x.fillStyle='#b8c76f';x.fillRect(0,0,cv.width,cv.height);
+ // faint LCD grid ghosts
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++)cell(i,j,'#aebd66',2);
+ if(food){
+  const cx=food[0]*C+C/2,cy=food[1]*C+C/2;
+  x.fillStyle='#7a2410';x.beginPath();x.arc(cx,cy+1,C*0.33,0,7);x.fill();
+  x.fillStyle='#2b3312';x.fillRect(cx-1,cy-C*0.42,3,C*0.22);
+ }
+ snake.forEach((s,k)=>cell(s[0],s[1],k?'#3b4519':'#2b3312',k?2:1));
+ // eyes
+ const [hx,hy]=snake[0],[dx,dy]=D[dir];x.fillStyle='#b8c76f';
+ const ex=hx*C+C/2+dx*C*0.15,ey=hy*C+C/2+dy*C*0.15,ox=dy*C*0.18,oy=dx*C*0.18;
+ x.fillRect(ex+ox-2,ey+oy-2,4,4);x.fillRect(ex-ox-2,ey-oy-2,4,4);
+ if(!wrap){x.strokeStyle='#2b3312';x.lineWidth=3;x.strokeRect(1.5,1.5,cv.width-3,cv.height-3)}
+}
+
+const K={ArrowUp:'up',ArrowDown:'down',ArrowLeft:'left',ArrowRight:'right',w:'up',s:'down',a:'left',d:'right',W:'up',S:'down',A:'left',D:'right'};
+addEventListener('keydown',e=>{
+ if(K[e.key]){e.preventDefault();if(state==='pause')pause();turn(K[e.key])}
+ else if(e.key===' '||e.key==='p'||e.key==='P'||e.key==='Enter'){if(e.target.tagName==='BUTTON'&&e.key!=='p'&&e.key!=='P')return;e.preventDefault();pause()}
+});
+document.querySelectorAll('.pad [data-d]').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();if(state==='pause')pause();turn(b.dataset.d)}));
+$('go').addEventListener('click',pause);
+$('wrap').addEventListener('click',()=>{if(state==='run')return;wrap=!wrap;setWrap();try{localStorage.setItem('snakeWrap',wrap?'1':'0')}catch(e){}draw()});
+let t0=null;const scr=$('scr');
+scr.addEventListener('touchstart',e=>{t0=e.touches[0]},{passive:true});
+scr.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+scr.addEventListener('touchend',e=>{
+ if(!t0)return;const t=e.changedTouches[0],dx=t.clientX-t0.clientX,dy=t.clientY-t0.clientY;t0=null;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<24){pause();return}
+ if(state==='pause')pause();
+ turn(Math.abs(dx)>Math.abs(dy)?(dx>0?'right':'left'):(dy>0?'down':'up'));
+});
+setWrap();reset();
+}
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
