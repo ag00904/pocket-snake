@@ -2,6 +2,7 @@
 import * as THREE from '../three.module.min.js';
 import { furTex } from './textures.js';
 import { height, landPoint, HALF, rnd } from './world.js';
+import { clone as skClone } from './lib/SkeletonUtils.js';
 
 const fur = furTex();
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, map: fur, roughness: .88, ...o });
@@ -103,18 +104,19 @@ export const SPECIES = {
   rabbit: { n: 16, size: .5, spd: 8, flee: 12, grow: .6, food: 20, min: 0, kind: 'prey', hop: .6, build: rabbit, label: 'rabbit' },
   quail: { n: 14, size: .35, spd: 6, flee: 9, grow: .4, food: 14, min: 0, kind: 'prey', fly: true, build: quail, label: 'quail' },
   deer: { n: 9, size: 1.2, spd: 9.5, flee: 22, grow: 2, food: 55, min: 2, kind: 'prey', build: deer, label: 'deer' },
-  fox: { n: 5, size: .8, spd: 7.8, hp: 3, kind: 'pred', build: fox, label: 'fox' },
-  eagle: { n: 2, size: 1, spd: 15, hp: 2, kind: 'pred', air: true, build: eagle, label: 'eagle' },
+  fox: { n: 5, size: .8, spd: 7.8, hp: 3, kind: 'pred', build: fox, label: 'fox', dmg: 14, huntRank: 1, fearRank: 4 },
+  wolf: { n: 3, size: 1, spd: 9, hp: 4, kind: 'pred', build: fox, label: 'wolf', dmg: 22, huntRank: 2, fearRank: 5 },
+  eagle: { n: 2, size: 1, spd: 15, hp: 2, kind: 'pred', air: true, build: eagle, label: 'eagle', dmg: 18, huntRank: 1 },
 };
 
 export class Fauna {
   constructor(scene) {
-    this.list = [];
+    this.scene = scene; this.list = [];
     for (const k in SPECIES) {
       const S = SPECIES[k];
       for (let i = 0; i < S.n; i++) {
         const g = S.build(i); g.traverse(o => { if (o.isMesh) o.castShadow = k === 'deer' || k === 'fox' || k === 'eagle' || k === 'rabbit'; });
-        scene.add(g); this.list.push({ k, S, g, x: 0, z: 0, y: 0, dir: rnd(0, 6.28), v: 0, ph: rnd(0, 9), idle: 0, st: 'roam', t: rnd(2, 6), hp: S.hp || 1, air: 0 });
+        scene.add(g); this.list.push({ i, k, S, g, x: 0, z: 0, y: 0, dir: rnd(0, 6.28), v: 0, ph: rnd(0, 9), idle: 0, st: 'roam', t: rnd(2, 6), hp: S.hp || 1, air: 0 });
       }
     }
   }
@@ -130,29 +132,54 @@ export class Fauna {
   spawnAll(px, pz) { for (const a of this.list) this.spawn(a, px, pz, 30); }
   hit(a) {
     a.hp--; a.t = 9; a.st = a.S.air ? 'climb' : 'flee';
-    if (a.hp <= 0) { a.dead = true; a.g.visible = false; a.respawn = 45; }
+    if (a.hp <= 0) { a.dead = true; a.respawn = 45; if (a.model && a.act.death) { a.dying = 2.5; this.play(a, 'death', true); } else a.g.visible = false; }
+  }
+  // Swap code-built animals for Quaternius animated models (CC0) once they have loaded.
+  useModels(G) {
+    if (G.eagle) G.eagle.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { const c = { Wings: 0x3a2716, Head: 0xf2efe6, Beak: 0xe8b020, Claws: 0xe8b020 }[m.name]; if (c !== undefined) m.color.setHex(c); } });
+    const SPEC = { deer: { f: ['deer', 'stag'], h: 1.55 }, fox: { f: ['fox'], h: .62 }, wolf: { f: ['wolf'], h: .95 }, eagle: { f: ['eagle'], span: 2.2 } };
+    const box = new THREE.Box3(), sz = new THREE.Vector3();
+    for (const a of this.list) {
+      const sp = SPEC[a.k]; if (!sp) continue; const gl = G[sp.f[a.i % sp.f.length]]; if (!gl) continue;
+      const obj = skClone(gl.scene); obj.updateMatrixWorld(true); box.setFromObject(obj); box.getSize(sz);
+      const sc = sp.span ? sp.span / Math.max(sz.x, sz.z) : (sp.h * (a.i % 2 && a.k === 'deer' ? 1 : 1.12)) / sz.y;
+      obj.scale.setScalar(sc); obj.position.set(-(box.min.x + box.max.x) / 2 * sc, -box.min.y * sc - (sp.span ? sz.y * sc / 2 : 0), -(box.min.z + box.max.z) / 2 * sc);
+      obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      const holder = new THREE.Group(); holder.add(obj); holder.visible = a.g.visible;
+      this.scene.remove(a.g); this.scene.add(holder); a.g = holder; a.model = true;
+      a.mixer = new THREE.AnimationMixer(obj); const clips = gl.animations;
+      const find = (...ns) => { for (const n of ns) { const c = clips.find(c => c.name.split('|').pop().toLowerCase() === n.toLowerCase()); if (c) return a.mixer.clipAction(c); } return null; };
+      a.act = { idle: find('Idle', 'Idle_2'), walk: find('Walk'), run: find('Gallop', 'Run'), eat: find('Eating'), death: find('Death'), attack: find('Attack', 'Attack_Headbutt'), fly: find('Flying') };
+      a.cur = null; a.mixer.setTime(Math.random() * 3); this.play(a, a.S.air ? 'fly' : 'idle');
+    }
+  }
+  play(a, name, once = false) {
+    if (a.cur === name) return; const next = a.act[name] || a.act.idle || a.act.fly; if (!next) return;
+    next.reset(); if (once) { next.setLoop(THREE.LoopOnce, 1); next.clampWhenFinished = true; } next.fadeIn(.25).play();
+    if (a.curAct && a.curAct !== next) a.curAct.fadeOut(.25); a.curAct = next; a.cur = name;
   }
   // ctx: {px,pz,rank,player,targets:[{x,z,alive,kind}],take(t,a),hurt(d,a)}
   update(dt, now, ctx) {
+    this.px = ctx.px; this.pz = ctx.pz;
     for (const a of this.list) {
-      if (a.dead) { a.respawn -= dt; if (a.respawn < 0) this.spawn(a, ctx.px, ctx.pz, 70); continue; }
+      if (a.dead) { if (a.dying > 0) { a.dying -= dt; a.mixer.update(dt); if (a.dying <= 0) a.g.visible = false; } a.respawn -= dt; if (a.respawn < 0) { this.spawn(a, ctx.px, ctx.pz, 70); a.g.visible = true; if (a.model) { a.cur = null; this.play(a, a.S.air ? 'fly' : 'idle'); } } continue; }
       const S = a.S, dpx = a.x - ctx.px, dpz = a.z - ctx.pz, dp = Math.hypot(dpx, dpz);
       if (dp > 170 && !S.air) { if (dp > 230) this.spawn(a, ctx.px, ctx.pz, 60); a.g.visible = false; continue; }
       a.g.visible = dp < 140; let sp = 0;
       if (S.kind === 'prey') {
         if (dp < S.flee && (ctx.rank >= S.min || a.k !== 'deer' || dp < 8)) { a.dir = Math.atan2(dpx, dpz) + Math.sin(now * 3 + a.ph) * .5; sp = S.spd; if (S.fly && dp < 5 && a.air <= 0) a.air = 2.6; }
-        else { a.idle -= dt; if (a.idle < 0) { a.idle = rnd(1, 4); a.dir += rnd(-1.5, 1.5); a.v = Math.random() < .45 ? 0 : S.spd * .22; } sp = a.v; }
+        else { a.idle -= dt; if (a.idle < 0) { a.idle = rnd(1, 4); a.dir += rnd(-1.5, 1.5); a.v = Math.random() < .45 ? 0 : S.spd * .22; a.eating = Math.random() < .5; } sp = a.v; }
         if (a.air > 0) { a.air -= dt; sp = 10; }
         this.walk(a, sp, dt, S.shore);
         a.y = a.air > 0 ? Math.min(4, a.y + dt * 6) : Math.max(0, a.y - dt * 5);
-      } else if (a.k === 'fox') {
-        const big = ctx.rank >= 4 && dp < 12;
+      } else if (!S.air) {
+        const big = ctx.rank >= S.fearRank && dp < 12;
         if (a.st === 'roam') {
           a.idle -= dt; if (a.idle < 0) { a.idle = rnd(1, 3); a.dir += rnd(-1.2, 1.2); a.v = rnd(0, 2.2); } sp = a.v;
           a.t -= dt; if (a.t < 0) { a.t = 2; a.tg = this.pick(a, ctx, 50, 26); if (a.tg) a.st = 'hunt'; }
         } else if (a.st === 'hunt') {
           const t = a.tg; if (!t || !t.alive) a.st = 'roam';
-          else { a.dir = Math.atan2(t.x - a.x, t.z - a.z); sp = S.spd; if (Math.hypot(t.x - a.x, t.z - a.z) < .9 + (t.kind === 'player' ? ctx.player.radius() : 0)) { t.kind === 'player' ? ctx.hurt(14, a) : ctx.take(t, a); a.st = 'flee'; a.t = 6; } }
+          else { a.dir = Math.atan2(t.x - a.x, t.z - a.z); sp = S.spd; if (Math.hypot(t.x - a.x, t.z - a.z) < .9 + (t.kind === 'player' ? ctx.player.radius() : 0)) { t.kind === 'player' ? ctx.hurt(S.dmg, a) : ctx.take(t, a); a.st = 'flee'; a.t = 6; a.atk = .8; } }
         } else { a.dir = Math.atan2(dpx, dpz); sp = S.spd; a.t -= dt; if (a.t < 0) a.st = 'roam'; }
         if (big) { a.st = 'flee'; a.t = 5; }
         this.walk(a, sp, dt);
@@ -168,7 +195,7 @@ export class Fauna {
           else {
             const ty = Math.max(height(t.x, t.z), 0) + .4, dx = t.x - a.x, dz = t.z - a.z, dy = ty - a.y, d = Math.hypot(dx, dy, dz) || 1;
             a.x += dx / d * S.spd * dt; a.z += dz / d * S.spd * dt; a.y += dy / d * S.spd * dt; a.dir = Math.atan2(dx, dz);
-            if (d < 1.3) { t.kind === 'player' ? ctx.hurt(18, a) : ctx.take(t, a); a.st = 'climb'; a.t = 6; }
+            if (d < 1.3) { t.kind === 'player' ? ctx.hurt(S.dmg, a) : ctx.take(t, a); a.st = 'climb'; a.t = 6; }
           }
         } else { a.y += dt * 6; a.x += Math.sin(a.dir) * 10 * dt; a.z += Math.cos(a.dir) * 10 * dt; a.t -= dt; if (a.t < 0 || a.y > Math.max(gy, 0) + 30) { a.st = 'roam'; a.cx = a.x; a.cz = a.z; a.t = rnd(6, 12); } }
         a.g.visible = true;
@@ -180,7 +207,7 @@ export class Fauna {
     let best = null, bd = 1e9;
     for (const t of ctx.targets) { if (!t.alive) continue; const d = Math.hypot(t.x - a.x, t.z - a.z); if (d < range && d < bd) { best = t; bd = d; } }
     const pl = ctx.player, d = Math.hypot(pl.x - a.x, pl.z - a.z);
-    if (ctx.rank <= (air ? 1 : 1) && d < playerRange && d < bd) best = { get x() { return pl.x; }, get z() { return pl.z; }, alive: true, kind: 'player' };
+    if (ctx.rank <= a.S.huntRank && d < playerRange && d < bd) best = { get x() { return pl.x; }, get z() { return pl.z; }, alive: true, kind: 'player' };
     return best;
   }
   walk(a, sp, dt, shore = false) {
@@ -196,6 +223,15 @@ export class Fauna {
     else {
       const gy = height(a.x, a.z), hop = S.hop && sp > .5 ? Math.abs(Math.sin(a.ph * 1.5)) * S.hop * S.size : 0;
       g.position.set(a.x, Math.max(gy, -.1) + hop + a.y, a.z); g.rotation.set(0, a.dir, 0);
+    }
+    if (a.model) {
+      if (a.atk > 0) { a.atk -= dt; this.play(a, 'attack'); }
+      else if (S.air) this.play(a, 'fly');
+      else this.play(a, sp > 5 ? 'run' : sp > .4 ? 'walk' : a.eating && a.act.eat ? 'eat' : 'idle');
+      if (a.act.run) a.act.run.timeScale = Math.max(.8, sp / 8); if (a.act.walk) a.act.walk.timeScale = Math.max(.6, sp / 2);
+      if (S.air && a.act.fly) a.act.fly.timeScale = a.st === 'dive' ? .4 : a.st === 'climb' ? 1.6 : .8;
+      if (g.visible && Math.hypot(a.x - this.px, a.z - this.pz) < 90) a.mixer.update(dt);
+      return;
     }
     if (g.legs) g.legs.forEach((l, i) => l.rotation.x = sp > .5 ? Math.sin(a.ph * 2 + (i % 2 ? 0 : Math.PI) + (i > 1 ? Math.PI / 2 : 0)) * .7 : 0);
     if (g.wings) {

@@ -26,12 +26,14 @@ An open-world 3D snake life simulator. Play it at https://ag00904.github.io/pock
 - **Snake Life:** find a mate and lead them home, guard the eggs, feed your family by bringing prey back to the den, and raise your young through the seasons while foxes and eagles hunt them.
 - **Survival:** start as a hatchling and evolve: Hatchling → Juvenile → Adult → Python → Anaconda → Titanoboa.
 
-**World and characters** (all generated in code, no downloaded assets)
+**3D models:** deer, stag, fox, wolf and eagle are animated models (walk, gallop, idle, eat, attack, death, flight), and the trees, pines, bushes, ferns, flowers, mushrooms and rocks come from the Stylized Nature MegaKit. All are by Quaternius, released as CC0 (public domain); see `sim/assets/CREDITS.md`. The game loads them in the background and uses built-in stand-ins until they arrive.
+
+**World and characters**
 - 400 m terrain with lakes, forests, meadows and snowy peaks; detailed ground, bark, leaf, needle and water textures
 - Leafy and pine trees, bushes, rocks, fallen logs, flowers, and dense GPU grass that sways in the wind
 - Day/night cycle with sky glow, sunsets, fog, shadows and real-time sky reflections
 - A smooth-skinned python with a generated scale pattern, a shaped head, slit-pupil eyes and a flicking tongue
-- 7 species: mouse, frog, rabbit, quail (flies off) and deer as prey; fox and eagle as predators
+- 8 species: mouse, frog, rabbit, quail (flies off) and deer/stag as prey; fox, wolf and eagle as predators
 
 **Controls:** drag anywhere to steer, Boost to sprint, Strike to lunge (keyboard: WASD/arrows, Shift, Space).
 

@@ -68,7 +68,7 @@ function bladeGeo() {
 }
 
 export function createWorld(scene, R, q) {
-  const W = { obstacles: [], canopy: [] };
+  const W = { obstacles: [], canopy: [], procVeg: [] };
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S = new THREE.Vector3(), E = new THREE.Euler(), C = new THREE.Color();
   const ground = TX.groundTex(), bark = TX.barkTex(), leaf = TX.leafTex(), leaf2 = TX.leafTex(80), needle = TX.needleTex(), waterN = TX.waterNormal();
 
@@ -122,7 +122,7 @@ export function createWorld(scene, R, q) {
   const key = (t, i) => { let k = 0; while (k < DAY.length - 2 && t > DAY[k + 1][0]) k++; const a = DAY[k], b = DAY[k + 1], f = (t - a[0]) / (b[0] - a[0]); return i > 3 ? a[i] + (b[i] - a[i]) * f : cA.setHex(a[i]).lerp(cB.setHex(b[i]), f); };
 
   /* ---------- vegetation ---------- */
-  function inst(geo, mat, n, cast = true) { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; }
+  function inst(geo, mat, n, cast = true) { const m = new THREE.InstancedMesh(geo, mat, n); m.castShadow = cast; m.receiveShadow = true; scene.add(m); W.procVeg.push(m); return m; }
   const NT = { h: 760, m: 520, l: 300 }[q];
   bark.map.repeat.set(1, 2); bark.nor.repeat.set(1, 2);
   const barkMat = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.nor, roughness: 1 });
@@ -145,7 +145,7 @@ export function createWorld(scene, R, q) {
         M4.compose(V.set(x + rnd(-1.7, 1.7) * s, h + th + rnd(-.3, 1.6) * s, z + rnd(-1.7, 1.7) * s), Q.setFromEuler(E.set(rnd(0, 3), rnd(0, 3), rnd(0, 3))), S.set(cs, cs, cs));
         leaves.setMatrixAt(nl, M4); C.setHSL(.27 + hue, .35, .55 + lt); leaves.setColorAt(nl++, C);
       }
-      W.obstacles.push({ x, z, r: .35 * s }); W.canopy.push({ x, z, r: 2.8 * s, y0: h + th - 1, y1: h + th + 3.5 * s });
+      W.obstacles.push({ x, z, r: .35 * s, veg: 1 }); W.canopy.push({ x, z, r: 2.8 * s, y0: h + th - 1, y1: h + th + 3.5 * s });
     } else {
       const s = rnd(.9, 1.6), th = rnd(1.4, 2.4) * s;
       M4.compose(V.set(x, h - .3, z), Q.identity(), S.set(s, th + 6 * s, s)); trunk.setMatrixAt(nt++, M4);
@@ -154,7 +154,7 @@ export function createWorld(scene, R, q) {
         M4.compose(V.set(x, h + th + k * 1.75 * s, z), Q.setFromEuler(E.set(0, rnd(0, 6), 0)), S.set(w, hh, w)); pines.setMatrixAt(np, M4);
         C.setHSL(.33, .3, .75 + rnd(-.1, .1)); pines.setColorAt(np++, C);
       }
-      W.obstacles.push({ x, z, r: .35 * s }); W.canopy.push({ x, z, r: 2.6 * s, y0: h + th - .5, y1: h + th + 8 * s });
+      W.obstacles.push({ x, z, r: .35 * s, veg: 1 }); W.canopy.push({ x, z, r: 2.6 * s, y0: h + th - .5, y1: h + th + 8 * s });
     }
   }
   // fallen logs
@@ -177,7 +177,7 @@ export function createWorld(scene, R, q) {
   for (let i = 0; i < NR; i++) {
     const p = landPoint(-1, 26, 1.6); if (!p) continue; const [x, z, h] = p, s = Math.random() < .15 ? rnd(2, 4) : rnd(.4, 1.6);
     M4.compose(V.set(x, h + s * .15, z), Q.setFromEuler(E.set(rnd(-.3, .3), rnd(0, 6), rnd(-.3, .3))), S.set(s * rnd(1, 1.5), s * rnd(.6, 1), s * rnd(1, 1.4))); rocks.setMatrixAt(nr, M4);
-    C.setHSL(.08, .06, .75 + rnd(-.12, .1)); rocks.setColorAt(nr++, C); if (s > .8) W.obstacles.push({ x, z, r: s * 1.05 });
+    C.setHSL(.08, .06, .75 + rnd(-.12, .1)); rocks.setColorAt(nr++, C); if (s > .8) W.obstacles.push({ x, z, r: s * 1.05, veg: 1 });
   }
   rocks.count = nr;
   const flowers = inst(new THREE.SphereGeometry(.07, 6, 4), new THREE.MeshStandardMaterial({ roughness: .6 }), 900, false); let nf = 0;
@@ -257,5 +257,79 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
     envT += dt; if (envT > 6) { envT = 0; const rt = pmrem.fromScene(envScene, 0, .1, 100); scene.environment = rt.texture; if (envRT) envRT.dispose(); envRT = rt; }
   };
   W.sky = sky; W.skyMat = skyMat;
+
+  /* ---------- Quaternius Stylized Nature models (CC0), instanced and distance-culled ---------- */
+  const near = q === 'h' ? 150 : q === 'm' ? 120 : 95, nearS = q === 'h' ? 60 : q === 'm' ? 48 : 36;
+  let natures = [], cullT = 99;
+  W.loadNature = gltf => {
+    for (const m of W.procVeg) scene.remove(m);
+    W.obstacles = W.obstacles.filter(o => !o.veg); W.canopy.length = 0;
+    const root = gltf.scene; root.updateMatrixWorld(true);
+    const ok = { // placement rules by kind
+      tree: (h, s, f) => h > 1.3 && h < 15 && s < .75 && Math.random() < (f > .52 ? .9 : .06),
+      pine: (h, s, f) => h > 3 && h < 20 && s < .85 && Math.random() < (f > .5 || h > 10 ? .9 : .04),
+      any: (h, s) => h > 1.2 && h < 16 && s < .8,
+      under: (h, s, f) => h > .9 && h < 13 && s < .9 && Math.random() < (f > .5 ? .9 : .3),
+      forest: (h, s, f) => h > 1 && h < 13 && s < .8 && f > .5,
+      rock: (h, s) => h > -1 && h < 27 && s < 1.6,
+      meadow: (h, s, f) => h > 1 && h < 9 && s < .6 && f < .48,
+    };
+    const K = [
+      ['CommonTree_', [1, 2, 3, 4, 5], [7, 11], { h: 300, m: 220, l: 130 }, 'tree', 1],
+      ['Pine_', [1, 2, 3, 4, 5], [9, 15], { h: 260, m: 190, l: 110 }, 'pine', 1],
+      ['DeadTree_', [1, 3], [5, 8], { h: 40, m: 30, l: 18 }, 'any', 1],
+      ['Rock_Medium_', [1, 2, 3], [.6, 3.2], { h: 260, m: 200, l: 140 }, 'rock', 2],
+      ['Bush_Common', ['_Flowers'], [1, 1.8], { h: 520, m: 360, l: 200 }, 'under', 0],
+      ['Fern_', [1], [.7, 1.1], { h: 420, m: 300, l: 150 }, 'forest', 0],
+      ['Plant_', [1], [.5, .9], { h: 300, m: 200, l: 100 }, 'any', 0],
+      ['Mushroom_Common', [''], [.25, .4], { h: 160, m: 100, l: 50 }, 'forest', 0],
+      ['Flower_', ['3_Group', '4_Group'], [.35, .55], { h: 600, m: 400, l: 200 }, 'meadow', 0],
+    ];
+    const T = new THREE.Matrix4(), Rm = new THREE.Matrix4(), Sm = new THREE.Matrix4(), box = new THREE.Box3(), sz = new THREE.Vector3(), ctr = new THREE.Vector3();
+    for (const [pre, ids, hr, counts, rule, big] of K) {
+      const protos = ids.map(i => root.getObjectByName(pre + i)).filter(Boolean); if (!protos.length) continue;
+      const per = Math.ceil(counts[q] / protos.length);
+      for (const r of protos) {
+        box.setFromObject(r); box.getSize(sz); box.getCenter(ctr);
+        const parts = []; r.traverse(o => { if (o.isMesh) parts.push(o); });
+        const base = new THREE.Matrix4().makeTranslation(-ctr.x, -box.min.y, -ctr.z), place = [];
+        for (let t = 0, n = 0; n < per && t < per * 30; t++) {
+          const x = rnd(-HALF * .82, HALF * .82), z = rnd(-HALF * .82, HALF * .82), h = height(x, z), s = slopeAt(x, z);
+          if (!ok[rule](h, s, forest(x, z))) continue;
+          const H = rnd(hr[0], hr[1]), sc = H / sz.y, yaw = rnd(0, 6.283);
+          const M = new THREE.Matrix4().multiplyMatrices(T.makeTranslation(x, h - (big === 1 ? .25 : .05), z), Rm.makeRotationY(yaw)).multiply(Sm.makeScale(sc, sc, sc)).multiply(base);
+          place.push({ x, z, M }); n++;
+          const fr = Math.max(sz.x, sz.z) * sc / 2;
+          if (big === 1) { W.obstacles.push({ x, z, r: Math.max(.3, H * .035) }); if (!pre.startsWith('Dead')) W.canopy.push({ x, z, r: fr * .8, y0: h + H * .35, y1: h + H }); }
+          if (big === 2 && H > 1) W.obstacles.push({ x, z, r: fr * .8 });
+        }
+        const ims = parts.map(o => {
+          const mats = [].concat(o.material);
+          for (const m of mats) {
+            m.envMapIntensity = .5; m.vertexColors = false; m.needsUpdate = true; // the kit's vertex colours are shader masks, not colours
+            if (/lea|pine|bush|fern|plant|flower|grass/i.test(m.name + o.name) && !m.userData.wind) {
+              m.userData.wind = 1; m.side = THREE.DoubleSide;
+              m.onBeforeCompile = sh => { sh.uniforms.uTime = gU.uTime; sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+                '#include <begin_vertex>\n#ifdef USE_INSTANCING\nvec3 ip=vec3(instanceMatrix[3]);float wv=sin(uTime*1.4+ip.x*.3+ip.z*.2)+.4*sin(uTime*3.1+ip.x);transformed.x+=wv*.012*max(position.y,0.);transformed.z+=wv*.006*max(position.y,0.);\n#endif'); };
+            }
+          }
+          const im = new THREE.InstancedMesh(o.geometry, o.material, place.length); im.castShadow = big > 0; im.receiveShadow = true; im.count = 0; im.frustumCulled = false;
+          scene.add(im); return { im, pm: o.matrixWorld.clone() };
+        });
+        natures.push({ place, ims, R: big ? near : nearS });
+      }
+    }
+    cullT = 99;
+  };
+  const tmp = new THREE.Matrix4();
+  W.cull = (px, pz) => {
+    for (const n of natures) {
+      let c = 0; const R2 = n.R * n.R;
+      for (const p of n.place) { const dx = p.x - px, dz = p.z - pz; if (dx * dx + dz * dz > R2) continue; for (const { im, pm } of n.ims) im.setMatrixAt(c, tmp.multiplyMatrices(p.M, pm)); c++; }
+      for (const { im } of n.ims) { im.count = c; im.instanceMatrix.needsUpdate = true; }
+    }
+  };
+  const upd = W.update;
+  W.update = (dt, now, px, py, pz, tod) => { upd(dt, now, px, py, pz, tod); cullT += dt; if (cullT > .5 && natures.length) { cullT = 0; W.cull(px, pz); } };
   return W;
 }
