@@ -9,5 +9,5 @@ All models in this folder are by **Quaternius** (https://quaternius.com) and rel
 | Eagle.glb | Animal Pack Vol. 2 | Converted from FBX to GLB with three.js FBXLoader + GLTFExporter, then quantized |
 | nature.glb | Stylized Nature MegaKit (free/standard edition) | 25 models merged; textures resized to 512 px and converted to WebP |
 
-The snake, mice, frogs, rabbits and quail are generated in code (see `sim/snake.js` and `sim/animals.js`).
+The snake, mice, frogs, rabbits and quail are generated in code (see `sim/snake.js` and `sim/prey.js`).
 `sim/lib/` contains loaders from three.js r170 (MIT licence).

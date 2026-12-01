@@ -3,6 +3,7 @@ import * as THREE from '../three.module.min.js';
 import { furTex } from './textures.js';
 import { height, landPoint, HALF, rnd } from './world.js';
 import { clone as skClone } from './lib/SkeletonUtils.js';
+import * as PREY from './prey.js';
 
 const fur = furTex();
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, map: fur, roughness: .88, ...o });
@@ -99,10 +100,10 @@ function eagle() {
 }
 
 export const SPECIES = {
-  mouse: { n: 24, size: .3, spd: 4.8, flee: 8, grow: .3, food: 10, min: 0, kind: 'prey', build: mouse, label: 'mouse' },
-  frog: { n: 14, size: .3, spd: 3.6, flee: 6, grow: .3, food: 10, min: 0, kind: 'prey', shore: true, hop: .5, build: frog, label: 'frog' },
-  rabbit: { n: 16, size: .5, spd: 8, flee: 12, grow: .6, food: 20, min: 0, kind: 'prey', hop: .6, build: rabbit, label: 'rabbit' },
-  quail: { n: 14, size: .35, spd: 6, flee: 9, grow: .4, food: 14, min: 0, kind: 'prey', fly: true, build: quail, label: 'quail' },
+  mouse: { n: 24, size: .3, spd: 4.8, flee: 8, grow: .3, food: 10, min: 0, kind: 'prey', build: PREY.mouse, label: 'mouse' },
+  frog: { n: 14, size: .3, spd: 3.6, flee: 6, grow: .3, food: 10, min: 0, kind: 'prey', shore: true, hop: .5, build: PREY.frog, label: 'frog' },
+  rabbit: { n: 16, size: .5, spd: 8, flee: 12, grow: .6, food: 20, min: 0, kind: 'prey', hop: .6, build: PREY.rabbit, label: 'rabbit' },
+  quail: { n: 14, size: .35, spd: 6, flee: 9, grow: .4, food: 14, min: 0, kind: 'prey', fly: true, build: PREY.quail, label: 'quail' },
   deer: { n: 9, size: 1.2, spd: 9.5, flee: 22, grow: 2, food: 55, min: 2, kind: 'prey', build: deer, label: 'deer' },
   fox: { n: 5, size: .8, spd: 7.8, hp: 3, kind: 'pred', build: fox, label: 'fox', dmg: 14, huntRank: 1, fearRank: 4 },
   wolf: { n: 3, size: 1, spd: 9, hp: 4, kind: 'pred', build: fox, label: 'wolf', dmg: 22, huntRank: 2, fearRank: 5 },
@@ -224,6 +225,7 @@ export class Fauna {
       const gy = height(a.x, a.z), hop = S.hop && sp > .5 ? Math.abs(Math.sin(a.ph * 1.5)) * S.hop * S.size : 0;
       g.position.set(a.x, Math.max(gy, -.1) + hop + a.y, a.z); g.rotation.set(0, a.dir, 0);
     }
+    if (g.anim) { g.anim(a, sp, dt, now); return; }
     if (a.model) {
       if (a.atk > 0) { a.atk -= dt; this.play(a, 'attack'); }
       else if (S.air) this.play(a, 'fly');
