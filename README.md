@@ -9,7 +9,8 @@ A 3D Snake game built for phones. Plain HTML/JS with [Three.js](https://threejs.
 - Three control schemes: swipe (default), tap left/right to turn, or an on-screen D-pad. Keyboard works too (arrow keys/WASD, Space/P/Esc to pause)
 - Vibration and sound effects (each can be switched off), and the screen stays awake while you play
 - Auto-pauses when you switch apps; top-5 local high scores
-- Walls or wrap-around edges; Chill / Normal / Fast speed, getting faster every 5 apples
+- **20 levels**: each needs more apples (5 → 24), runs faster and adds stone obstacles. Levels unlock one by one and your progress is saved
+- **Endless mode**: walls or wrap-around edges, Chill / Normal / Fast speed, getting faster every 5 apples
 - Installable app (Add to Home Screen) that works offline
 
 ## Run locally

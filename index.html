@@ -57,6 +57,11 @@ ol.hs li{display:flex;gap:10px;padding:7px 4px;border-bottom:1px solid var(--lin
 ol.hs li b{width:2.2em;text-align:right;font-variant-numeric:tabular-nums}
 ol.hs li span{flex:1;color:var(--muted)}
 ol.hs .empty{color:var(--muted);justify-content:center}
+.lg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:8px 0 4px}
+.lg button{aspect-ratio:1;border:0;border-radius:14px;background:var(--line);color:var(--ink);font:400 22px 'Lilita One',sans-serif;cursor:pointer}
+.lg button.done{background:linear-gradient(var(--acc2),var(--acc));color:#fff}
+.lg button.cur{box-shadow:inset 0 0 0 3px var(--acc)}
+.lg button:disabled{opacity:.35;cursor:default}
 .tip{font-size:13px;margin:12px 0 0!important}
 .pad{align-self:center;display:grid;grid-template:repeat(3,62px)/repeat(3,62px);margin:2px 0 10px;touch-action:none}
 .pad[hidden]{display:none}
@@ -82,7 +87,7 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <div class="hint" id="hint"></div>
   <section class="ov" id="menu"><div class="card">
    <h1>Pocket Snake</h1><p>Steer, eat apples, grow longer. Don't bite your tail.</p>
-   <button class="big" id="play">Play</button>
+   <button class="big" id="play">Levels</button><button class="alt" id="endless">Endless mode</button>
    <ol class="hs" id="hs"></ol>
    <button class="alt" id="setM">Settings</button>
    <button class="alt" id="inst" hidden>Install as app</button>
@@ -95,6 +100,13 @@ button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
   <section class="ov" id="over" hidden><div class="card">
    <h2 id="oT">Game over</h2><p id="oS"></p>
    <button class="big" id="again">Play again</button><button class="alt" id="toMenu2">Main menu</button>
+  </div></section>
+  <section class="ov" id="levels" hidden><div class="card">
+   <h2>Levels</h2><p id="lvlP"></p><div class="lg" id="lg"></div><button class="alt" id="lvBack">Back</button>
+  </div></section>
+  <section class="ov" id="clear" hidden><div class="card">
+   <h2 id="cT"></h2><p id="cS"></p>
+   <button class="big" id="next">Next level</button><button class="alt" id="replay">Play again</button><button class="alt" id="toLv">All levels</button>
   </div></section>
   <section class="ov" id="settings" hidden><div class="card">
    <h2>Settings</h2><div id="opts"></div><button class="big" id="done">Done</button>
@@ -116,6 +128,25 @@ const cfg={wrap:store.get('wrap','0'),speed:store.get('speed','n'),ctrl:store.ge
 let scores=[];try{scores=JSON.parse(store.get('scores','[]'));if(!Array.isArray(scores))scores=[]}catch(e){scores=[]}
 const best=()=>scores.length?scores[0].s:0;
 const SPEEDS={s:['Chill',175],n:['Normal',140],f:['Fast',105]};
+
+/* ---------- 20 levels: more apples, faster, more rocks ---------- */
+const h=(y,a,b)=>{const r=[];for(let x=a;x<=b;x++)r.push([x,y]);return r},v=(x,a,b)=>h(0,a,b).map(([y])=>[x,y]),
+ bx=(x,y,w,hh)=>{const r=[];for(let i=0;i<w;i++)for(let j=0;j<hh;j++)r.push([x+i,y+j]);return r},grid=(xs,ys)=>xs.flatMap(x=>ys.map(y=>[x,y]));
+const C4=()=>[...bx(3,3,2,2),...bx(15,3,2,2),...bx(3,15,2,2),...bx(15,15,2,2)];
+const RING=()=>[...h(3,3,8),...h(3,11,16),...h(16,3,8),...h(16,11,16),...v(3,3,8),...v(3,11,16),...v(16,3,8),...v(16,11,16)];
+const STAIRS=()=>[0,1,2,3,4,5].flatMap(i=>[[2+i,2+i],[17-i,2+i],[2+i,17-i],[17-i,17-i]]);
+const ROWS=()=>[...h(3,0,15),...h(7,4,19),...h(12,0,15),...h(16,4,19)];
+const PAT=[()=>[],()=>[],C4,()=>[...h(5,4,15),...h(14,4,15)],()=>[...v(4,4,15),...v(15,4,15)],
+ ()=>[...h(10,2,7),...h(10,12,17),...v(10,2,6)],()=>grid([3,7,12,16],[3,7,12,16]),RING,()=>[...C4(),...h(6,6,13),...h(13,6,13)],
+ ()=>[...h(4,0,13),...h(15,6,19)],STAIRS,()=>[3,7,12,16].flatMap(x=>[...v(x,0,5),...v(x,14,19)]),
+ ()=>[...bx(3,3,4,4),...bx(13,3,4,4),...bx(3,13,4,4),...bx(13,13,4,4)],
+ ()=>[...h(2,2,17),...v(17,2,17),...h(17,2,14),...v(2,5,17),...h(5,5,14)],()=>[...h(5,4,15),...h(14,4,15),...v(4,7,12),...v(15,7,12)],
+ ()=>grid([1,4,7,12,15,18],[1,4,7,12,15,18]),()=>[...RING(),...grid([1,18],[1,5,9,13,18]),...grid([6,13],[6,13])],ROWS,
+ ()=>[...ROWS(),...grid([6,13],[5,14]),...grid([3,16],[9,10])],()=>[...RING(),...STAIRS(),...grid([1,18],[1,18]),...h(9,0,1),...h(10,18,19)]];
+function levelObs(L){const seen=new Set();return PAT[L-1]().filter(([x,y])=>{const k=x+','+y;if(seen.has(k)||x<0||y<0||x>=N||y>=N||(x>=8&&x<=12&&y>=8&&y<=16))return false;seen.add(k);return true})}
+const lvlGoal=L=>4+L,lvlIv=L=>Math.round(175-(L-1)*4.6);
+let mode='endless',lvl=1,cleared=Math.min(20,+store.get('cleared','0')||0);
+window.__levelObs=levelObs;
 
 /* ---------- 3D scene ---------- */
 const stage=$('stage');
@@ -144,6 +175,10 @@ const body=new THREE.InstancedMesh(new THREE.SphereGeometry(.44,20,14),new THREE
 body.castShadow=true;body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(body);
 const cA=new THREE.Color(0x1d5fb5),cB=new THREE.Color(0x74ccf2),tc2=new THREE.Color(),M4=new THREE.Matrix4();
 for(let k=0;k<MAX;k++)body.setColorAt(k,cA);
+const rocks=new THREE.InstancedMesh(new THREE.BoxGeometry(.94,.8,.94),new THREE.MeshStandardMaterial({roughness:.85}),N*N);
+rocks.castShadow=rocks.receiveShadow=true;for(let k=0;k<N*N;k++)rocks.setColorAt(k,cA);rocks.count=0;scene.add(rocks);
+function buildRocks(list){list.forEach(([x,z],k)=>{const hh=.7+((x*7+z*13)%4)*.08;M4.makeScale(1,hh/.8,1).setPosition(wx(x),hh/2,wx(z));rocks.setMatrixAt(k,M4);
+ tc2.setHSL(.07,.14,.42+((x*5+z*3)%5)*.035);rocks.setColorAt(k,tc2)});rocks.count=list.length;rocks.instanceMatrix.needsUpdate=true;rocks.instanceColor.needsUpdate=true}
 
 const head=new THREE.Group(),hm=new THREE.MeshStandardMaterial({color:0x17509c,roughness:.25});
 const hs=new THREE.Mesh(new THREE.SphereGeometry(.52,24,18),hm);hs.scale.set(1,.85,1.15);hs.castShadow=true;head.add(hs);
@@ -174,18 +209,21 @@ const ANG={up:0,left:Math.PI/2,down:Math.PI,right:-Math.PI/2};
 let G,state='menu',acc=0,shake=0,headAng=0,appleAge=0,deadT=0;
 
 function newGame(){
- G={snake:[[10,11],[10,12],[10,13]],dir:'up',q:[],score:0,wrap:cfg.wrap==='1',spd:cfg.speed,dead:false};
+ const L=mode==='lvl'?lvl:0;
+ G={snake:[[10,11],[10,12],[10,13]],dir:'up',q:[],score:0,wait:true,dead:false,wrap:L?false:cfg.wrap==='1',spd:cfg.speed,
+  iv0:L?lvlIv(L):SPEEDS[cfg.speed][1],goal:L?lvlGoal(L):0,obs:new Set()};
+ const list=L?levelObs(L):[];list.forEach(([x,z])=>G.obs.add(x+','+z));buildRocks(list);
  G.prev=G.snake.map(s=>[...s]);placeFood();walls.visible=!G.wrap;acc=0;headAng=0;hm.color.setHex(0x17509c);hud();
 }
-const interval=()=>Math.max(60,SPEEDS[G.spd][1]-Math.floor(G.score/5)*8);
+const interval=()=>G.goal?G.iv0:Math.max(60,G.iv0-Math.floor(G.score/5)*8);
 function placeFood(){
- const occ=new Set(G.snake.map(s=>s[0]+','+s[1])),free=[];
+ const occ=new Set([...G.snake.map(s=>s[0]+','+s[1]),...G.obs]),free=[];
  for(let i=0;i<N;i++)for(let j=0;j<N;j++)if(!occ.has(i+','+j))free.push([i,j]);
  G.food=free.length?free[Math.random()*free.length|0]:null;appleAge=0;
 }
 const lastDir=()=>G.q.length?G.q[G.q.length-1]:G.dir;
 function turn(d){
- if(state!=='play')return;const l=lastDir();
+ if(state!=='play')return;if(G.wait){G.wait=false;acc=0;setTimeout(()=>$('hint').classList.remove('on'),600)}const l=lastDir();
  if(d===l||(D[d][0]===-D[l][0]&&D[d][1]===-D[l][1])||G.q.length>2)return;
  G.q.push(d);buzz(6);
 }
@@ -194,10 +232,11 @@ function step(){
  if(G.q.length)G.dir=G.q.shift();
  let[x,z]=G.snake[0];x+=D[G.dir][0];z+=D[G.dir][1];
  if(G.wrap){x=(x+N)%N;z=(z+N)%N}else if(x<0||z<0||x>=N||z>=N)return die();
+ if(G.obs.has(x+','+z))return die();
  const eat=G.food&&x===G.food[0]&&z===G.food[1];
  if((eat?G.snake:G.snake.slice(0,-1)).some(s=>s[0]===x&&s[1]===z))return die();
  G.snake.unshift([x,z]);
- if(eat){G.score++;burst(wx(x),wx(z));sfx('eat');buzz(25);placeFood();if(!G.food)return die(true)}
+ if(eat){G.score++;burst(wx(x),wx(z));sfx('eat');buzz(25);if(G.goal&&G.score>=G.goal)return clearLevel();placeFood();if(!G.food)return die(true)}
  else G.snake.pop();
  hud();
 }
@@ -205,23 +244,36 @@ function die(win){
  state='over';G.dead=true;G.prev=G.snake.map(s=>[...s]);shake=win?0:.5;deadT=0;
  sfx(win?'win':'die');buzz(win?[30,40,30]:[90,50,140]);lock(false);
  const s=G.score,pb=best();
- if(s>0){scores.push({s,m:(G.wrap?'Wrap':'Walls')+' · '+SPEEDS[G.spd][0],d:Date.now()});scores.sort((a,b)=>b.s-a.s);scores=scores.slice(0,5);store.set('scores',JSON.stringify(scores))}
- $('oT').textContent=win?'You filled the board!':'Game over';
- $('oS').innerHTML=(s>pb?'<span class="new">New best!</span> ':'')+s+(s===1?' apple':' apples')+' · length '+G.snake.length;
+ if(!G.goal&&s>0){scores.push({s,m:(G.wrap?'Wrap':'Walls')+' · '+SPEEDS[G.spd][0],d:Date.now()});scores.sort((a,b)=>b.s-a.s);scores=scores.slice(0,5);store.set('scores',JSON.stringify(scores))}
+ $('oT').textContent=win?'You filled the board!':G.goal?'Crashed!':'Game over';
+ $('again').textContent=G.goal?'Try again':'Play again';$('toMenu2').textContent=G.goal?'All levels':'Main menu';
+ $('oS').innerHTML=G.goal?'Level '+lvl+' · '+s+' of '+G.goal+' apples':(s>pb?'<span class="new">New best!</span> ':'')+s+(s===1?' apple':' apples')+' · length '+G.snake.length;
  hud();setTimeout(()=>{if(state==='over')show('over')},700);
 }
-function hud(){$('score').textContent=G.score;$('bestL').textContent='Best '+Math.max(best(),G.score)}
+function clearLevel(){
+ state='over';G.prev=G.snake.map(s=>[...s]);G.food=null;burst(wx(G.snake[0][0]),wx(G.snake[0][1]));sfx('win');buzz([30,40,30,40,60]);lock(false);hud();
+ if(lvl>cleared){cleared=lvl;store.set('cleared',cleared)}
+ const last=lvl===20;$('cT').textContent=last?'All 20 levels cleared!':'Level '+lvl+' cleared!';
+ $('cS').textContent=last?'You beat Pocket Snake. Try Endless on Fast next.':'Next up: level '+(lvl+1)+'. Eat '+lvlGoal(lvl+1)+' apples, a bit faster, new rock layout.';
+ $('next').hidden=last;setTimeout(()=>{if(state==='over')show('clear')},700);
+}
+function hud(){if(G.goal){$('score').textContent=G.score+'/'+G.goal;$('bestL').textContent='Level '+lvl}
+ else{$('score').textContent=G.score;$('bestL').textContent='Best '+Math.max(best(),G.score)}}
+function renderLevels(){
+ $('lvlP').textContent=cleared+' of 20 cleared. Each level needs more apples, moves faster and adds rocks.';
+ $('lg').innerHTML=Array.from({length:20},(_,i)=>{const n=i+1;return `<button data-n="${n}" class="${n<=cleared?'done':n===cleared+1?'cur':''}" ${n>cleared+1?'disabled aria-label="Level '+n+', locked"':''}>${n}</button>`}).join('');
+}
 
-function show(id){for(const o of document.querySelectorAll('.ov'))o.hidden=o.id!==id;if(id==='menu')renderScores()}
+function show(id){for(const o of document.querySelectorAll('.ov'))o.hidden=o.id!==id;if(id==='menu')renderScores();if(id==='levels')renderLevels()}
 function renderScores(){
  const ol=$('hs');ol.textContent='';
- if(!scores.length){const li=document.createElement('li');li.className='empty';li.textContent='Your best runs will show up here.';ol.append(li);return}
+ if(!scores.length){const li=document.createElement('li');li.className='empty';li.textContent='Your best Endless runs will show up here.';ol.append(li);return}
  scores.forEach(r=>{const li=document.createElement('li'),b=document.createElement('b'),sp=document.createElement('span');
   b.textContent=r.s;sp.textContent=r.m+' · '+new Date(r.d).toLocaleDateString(undefined,{month:'short',day:'numeric'});li.append(b,sp);ol.append(li)});
 }
 function play(){ensureAudio();newGame();state='play';show(null);lock(true);
- const h={swipe:'Swipe to steer',tap:'Tap left or right side to turn',pad:'Use the pad to steer'}[cfg.ctrl];
- const el=$('hint');el.textContent=matchMedia('(pointer:fine)').matches?'Arrow keys or WASD to steer':h;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),2200)}
+ const h={swipe:'Swipe to start',tap:'Tap a side to start',pad:'Press a direction to start'}[cfg.ctrl];
+ const el=$('hint');el.textContent=(G.goal?'Level '+lvl+': eat '+G.goal+' apples. ':'')+(matchMedia('(pointer:fine)').matches?'Press an arrow key to start':h);el.classList.add('on')}
 function pause(){if(state!=='play')return;state='pause';$('pInfo').textContent='Score '+G.score+' · length '+G.snake.length;show('paused');lock(false)}
 function resume(){state='play';show(null);lock(true)}
 
@@ -252,9 +304,12 @@ addEventListener('keydown',e=>{const k=K[e.key.length===1?e.key.toLowerCase():e.
  if(e.key===' '||e.key==='p'||e.key==='P'||e.key==='Escape'){if(e.target.tagName==='BUTTON'&&e.key===' ')return;e.preventDefault();
   if(state==='play')pause();else if(state==='pause')resume();else if(e.key===' '&&$('settings').hidden)play()}
 });
-$('play').onclick=play;$('again').onclick=play;$('restart').onclick=play;$('resume').onclick=resume;
+$('play').onclick=()=>show('levels');$('endless').onclick=()=>{mode='endless';play()};$('again').onclick=play;
+$('lg').addEventListener('click',e=>{const b=e.target.closest('button[data-n]');if(!b||b.disabled)return;mode='lvl';lvl=+b.dataset.n;play()});
+$('next').onclick=()=>{lvl=Math.min(20,lvl+1);play()};$('replay').onclick=play;$('toLv').onclick=$('lvBack').onclick=()=>{state='menu';show($('levels').hidden?'levels':'menu')};$('restart').onclick=play;$('resume').onclick=resume;
 $('pauseB').onclick=()=>state==='play'?pause():state==='pause'&&resume();
-$('toMenu').onclick=$('toMenu2').onclick=()=>{state='menu';newGame();show('menu')};
+$('toMenu').onclick=()=>{state='menu';mode='endless';newGame();show('menu')};
+$('toMenu2').onclick=()=>{state='menu';if(mode==='lvl')show('levels');else{newGame();show('menu')}};
 const openSet=()=>{pause();show('settings')};
 $('setB').onclick=openSet;$('setM').onclick=openSet;
 $('done').onclick=()=>show(state==='pause'?'paused':state==='over'?'over':'menu');
@@ -262,7 +317,7 @@ $('done').onclick=()=>show(state==='pause'?'paused':state==='over'?'over':'menu'
 const OPTS=[['ctrl','Controls',[['swipe','Swipe'],['tap','Tap turn'],['pad','D-pad']]],['wrap','Edges',[['0','Walls'],['1','Wrap around']]],
  ['speed','Speed',[['s','Chill'],['n','Normal'],['f','Fast']]],['sound','Sound',[['1','On'],['0','Off']]],['buzz','Vibration',[['1','On'],['0','Off']]]];
 $('opts').innerHTML=OPTS.map(([k,l,vs])=>`<div class="row"><span>${l}</span><div class="seg">${vs.map(([v,t])=>`<button data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('')
- +'<p class="note">Edges and speed apply from your next game. Swipes always work.</p>';
+ +'<p class="note">Edges and speed apply to Endless mode, from your next game. Swipes always work.</p>';
 function syncOpts(){for(const b of document.querySelectorAll('#opts button'))b.setAttribute('aria-pressed',cfg[b.dataset.k]===b.dataset.v);$('pad').hidden=cfg.ctrl!=='pad'}
 $('opts').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;cfg[b.dataset.k]=b.dataset.v;store.set(b.dataset.k,b.dataset.v);syncOpts();if(b.dataset.k==='sound')ensureAudio()});
 
@@ -276,7 +331,7 @@ if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&!standalone)$('tip').hidden=fal
 const clock=new THREE.Clock(),target=new THREE.Vector3(),EL=THREE.MathUtils.degToRad(64);
 function frame(){
  const dt=Math.min(clock.getDelta(),.05),now=clock.elapsedTime;
- if(state==='play'){acc+=dt*1000;const iv=interval();while(acc>=iv&&state==='play'){acc-=iv;step()}}
+ if(state==='play'&&!G.wait){acc+=dt*1000;const iv=interval();while(acc>=iv&&state==='play'){acc-=iv;step()}}
  const t=G.dead?1:Math.min(acc/interval(),1),n=G.snake.length;
  const pts=G.snake.map((c,k)=>{const p=G.prev[Math.min(k,G.prev.length-1)];let x=c[0],z=c[1];
   if(Math.abs(c[0]-p[0])+Math.abs(c[1]-p[1])===1){x=p[0]+(c[0]-p[0])*t;z=p[1]+(c[1]-p[1])*t}return[wx(x),wx(z)]});
