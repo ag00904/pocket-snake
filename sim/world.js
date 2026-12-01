@@ -10,8 +10,26 @@ function vn(x, y) {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
 export function fbm(x, y, o = 4) { let s = 0, a = .5, f = 1; for (let i = 0; i < o; i++) { s += a * vn(x * f, y * f); f *= 2.03; a *= .5; } return s; }
+/* ---------- biomes inspired by real places ---------- */
+export const BIOMES = [
+  { id: 'forest', name: 'Western Ghats Forest', sub: 'Monsoon forest of southern India', temp: 0 },
+  { id: 'desert', name: 'Sonoran Dunes', sub: 'Desert of Arizona and Mexico', temp: 22 },
+  { id: 'savanna', name: 'Serengeti Plains', sub: 'Grassland of Tanzania', temp: 10 },
+  { id: 'wetland', name: 'Amazon Wetlands', sub: 'Flooded forest of Brazil', temp: 6 },
+];
+const ss = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export function biomeW(x, z) {
+  const nx = x + (fbm(x * .008 + 50, z * .008) - .5) * 70, nz = z + (fbm(x * .008, z * .008 + 80) - .5) * 70;
+  const d = ss(45, 80, nx), w = ss(-40, -75, nx) * (1 - d), s = ss(45, 80, nz) * (1 - d) * (1 - w);
+  return { d, w, s, f: Math.max(0, 1 - d - w - s) };
+}
+export function biome(x, z) { const b = biomeW(x, z); const m = Math.max(b.f, b.d, b.s, b.w); return m === b.d ? 1 : m === b.s ? 2 : m === b.w ? 3 : 0; }
 export function height(x, z) {
   let h = (fbm(x * .0095 + 3.1, z * .0095 + 7.3) - .38) * 30 + (fbm(x * .045, z * .045, 2) - .37) * 3.2;
+  const B = biomeW(x, z);
+  if (B.d > 0) h += (2.5 + Math.sin(x * .07 + Math.sin(z * .045) * 2.2) * 1.8 + fbm(x * .03, z * .03, 2) * 5 - h) * B.d; // dunes
+  if (B.s > 0) h += (h * .35 + 2.2 - h) * B.s; // flat plains
+  if (B.w > 0) h += ((fbm(x * .035 + 9, z * .035, 3) - .5) * 7 + .3 - h) * B.w; // marsh pools
   const m = fbm(x * .017 + 40, z * .017 + 11, 3); if (m > .55) h += (m - .55) * 95;
   const r = Math.max(Math.abs(x), Math.abs(z)) / HALF; if (r > .8) h += ((r - .8) / .2) ** 2 * 50;
   return h;
@@ -78,12 +96,16 @@ export function createWorld(scene, R, q) {
   {
     const p = tg.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
     const P = h => new THREE.Color(h);
-    const sand = P(0xe6d3a0), wet = P(0x7d7058), g1 = P(0x4c7f2a), g2 = P(0x7aa43c), floor = P(0x5a5a2c), dry = P(0x9a9050), rock = P(0x8a857c), snow = P(0xf4f6f8);
+    const sand = P(0xe6d3a0), wet = P(0x7d7058), g1 = P(0x4c7f2a), g2 = P(0x7aa43c), floor = P(0x5a5a2c), dry = P(0x9a9050), rock = P(0x8a857c), snow = P(0xf4f6f8), dune = P(0xe3c288), duneD = P(0xcfa468), sav = P(0xc2a95c), savD = P(0x9e8a46), mud = P(0x4a4a26);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), z = p.getZ(i), h = height(x, z); p.setY(i, h);
       const s = slopeAt(x, z), n = fbm(x * .07, z * .07, 2), f = forest(x, z);
+      const B = biomeW(x, z);
       if (h < -.3) c.copy(wet); else if (h < 1.1) c.copy(sand).lerp(g2, Math.max(0, (h - .6) / .5));
       else { c.copy(g1).lerp(g2, n); if (f > .52) c.lerp(floor, Math.min(1, (f - .52) * 6)); if (h > 10) c.lerp(dry, Math.min(1, (h - 10) / 6)); }
+      if (B.d > 0) c.lerp(dune.clone().lerp(duneD, n), B.d * (h > -.3 ? 1 : .5));
+      if (B.s > 0 && h > .6) c.lerp(sav.clone().lerp(savD, n), B.s);
+      if (B.w > 0 && h > -.3) c.lerp(mud.clone().lerp(g1, n), B.w * .8);
       if (s > .85 || h > 18) c.lerp(rock, Math.min(1, Math.max((s - .85) * 1.6, (h - 18) / 4)));
       if (h > 28) c.lerp(snow, Math.min(1, (h - 28) / 4));
       const k = 1.22 * (.94 + hash(x * 3.1, z * 2.7) * .1); col.set([c.r * k, c.g * k, c.b * k], i * 3);
@@ -188,13 +210,38 @@ export function createWorld(scene, R, q) {
   }
   flowers.count = nf;
 
+  /* ---------- biome plants: saguaro cacti (Sonoran Dunes) and acacias (Serengeti Plains) ---------- */
+  {
+    const cm = new THREE.MeshStandardMaterial({ color: 0x5d7f3a, roughness: .7, map: ground.map }), NC = { h: 140, m: 100, l: 60 }[q];
+    const ct = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.35, 1, 6, 12).translate(0, .85, 0), cm, NC * 3); ct.castShadow = true; ct.receiveShadow = true; scene.add(ct);
+    let n = 0;
+    for (let i = 0, t = 0; i < NC && t < NC * 40; t++) {
+      const p = landPoint(1, 14, .6); if (!p || biome(p[0], p[1]) !== 1) continue; const [x, z, h] = p, H = rnd(2.5, 5.5); i++;
+      M4.compose(V.set(x, h - .2, z), Q.identity(), S.set(1, H / 1.7, 1)); ct.setMatrixAt(n++, M4);
+      for (const sd of [-1, 1]) if (Math.random() < .7) { const ah = rnd(.35, .6) * H; M4.compose(V.set(x + sd * .55, h + ah, z), Q.identity(), S.set(.75, rnd(.5, .9) * H / 3.4, .75)); ct.setMatrixAt(n++, M4); }
+      W.obstacles.push({ x, z, r: .5 });
+    }
+    ct.count = n;
+    const NA = { h: 90, m: 70, l: 40 }[q], at = new THREE.InstancedMesh(new THREE.CylinderGeometry(.14, .26, 1, 7).translate(0, .5, 0), barkMat, NA * 3);
+    const ac = new THREE.InstancedMesh(clumpGeo(), new THREE.MeshStandardMaterial({ map: leaf, alphaTest: .5, side: THREE.DoubleSide, roughness: .85, color: 0xc8d890 }), NA * 3);
+    at.castShadow = ac.castShadow = true; at.receiveShadow = ac.receiveShadow = true; scene.add(at, ac); let na = 0, nc = 0;
+    for (let i = 0, t = 0; i < NA && t < NA * 40; t++) {
+      const p = landPoint(1, 12, .5); if (!p || biome(p[0], p[1]) !== 2) continue; const [x, z, h] = p, H = rnd(4, 6.5), w = rnd(2.4, 3.6); i++;
+      M4.compose(V.set(x, h - .2, z), Q.setFromEuler(E.set(rnd(-.12, .12), 0, rnd(-.12, .12))), S.set(1, H, 1)); at.setMatrixAt(na++, M4);
+      for (let k = 0; k < 3; k++) { M4.compose(V.set(x + rnd(-1.4, 1.4), h + H + rnd(-.1, .3), z + rnd(-1.4, 1.4)), Q.setFromEuler(E.set(0, rnd(0, 6), 0)), S.set(w, .38, w)); ac.setMatrixAt(nc++, M4); }
+      W.obstacles.push({ x, z, r: .3 }); W.acacia = W.acacia || []; W.acacia.push({ x, z, r: w * 1.1 });
+    }
+    at.count = na; ac.count = nc;
+  }
+
   /* ---------- GPU grass that follows the player and sways in the wind ---------- */
   const GN = { h: 18000, m: 11000, l: 4500 }[q], GT = { h: 64, m: 52, l: 38 }[q], HR = 256;
   const hd = new Float32Array(HR * HR * 4);
   for (let j = 0; j < HR; j++) for (let i = 0; i < HR; i++) {
     const x = (i / (HR - 1) - .5) * WS, z = (j / (HR - 1) - .5) * WS, h = height(x, z), s = slopeAt(x, z), f = forest(x, z);
-    const m = h > .9 && h < 15 && s < .95 ? (f > .55 ? .45 : 1) * (.55 + .45 * fbm(x * .05, z * .05, 2)) : 0;
-    hd.set([h, m, 0, 1], (j * HR + i) * 4);
+    const B = biomeW(x, z);
+    const m = (h > .9 && h < 15 && s < .95 ? (f > .55 ? .45 : 1) * (.55 + .45 * fbm(x * .05, z * .05, 2)) : 0) * (1 - B.d) * (1 + B.w * .4);
+    hd.set([h, m, B.s, 1], (j * HR + i) * 4);
   }
   const htex = new THREE.DataTexture(hd, HR, HR, THREE.RGBAFormat, THREE.FloatType); htex.needsUpdate = true;
   const gU = { uC: { value: new THREE.Vector2() }, uT: { value: GT }, uH: { value: htex }, uW: { value: WS }, uTime: { value: 0 } };
@@ -207,12 +254,12 @@ export function createWorld(scene, R, q) {
     Object.assign(sh.uniforms, gU);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 attribute vec3 ofs;uniform vec2 uC;uniform float uT,uW,uTime;uniform sampler2D uH;
-vec2 sH(vec2 p){vec2 g=(p/uW+.5)*${HR - 1}.;ivec2 i=ivec2(floor(g));vec2 f=fract(g);ivec2 lo=ivec2(0),hi=ivec2(${HR - 1});
- vec2 a=texelFetch(uH,clamp(i,lo,hi),0).xy,b=texelFetch(uH,clamp(i+ivec2(1,0),lo,hi),0).xy,c=texelFetch(uH,clamp(i+ivec2(0,1),lo,hi),0).xy,d=texelFetch(uH,clamp(i+ivec2(1,1),lo,hi),0).xy;
+vec3 sH(vec2 p){vec2 g=(p/uW+.5)*${HR - 1}.;ivec2 i=ivec2(floor(g));vec2 f=fract(g);ivec2 lo=ivec2(0),hi=ivec2(${HR - 1});
+ vec3 a=texelFetch(uH,clamp(i,lo,hi),0).xyz,b=texelFetch(uH,clamp(i+ivec2(1,0),lo,hi),0).xyz,c=texelFetch(uH,clamp(i+ivec2(0,1),lo,hi),0).xyz,d=texelFetch(uH,clamp(i+ivec2(1,1),lo,hi),0).xyz;
  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,1.,0.);')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nvColor.rgb*=.72+.56*fract(ofs.z*7.31);')
-      .replace('#include <begin_vertex>', `vec2 wp=uC+mod(ofs.xy-uC+uT*.5,uT)-uT*.5;vec2 hm=sH(wp);
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvec2 wp=uC+mod(ofs.xy-uC+uT*.5,uT)-uT*.5;vec3 hm=sH(wp);vColor.rgb*=.72+.56*fract(ofs.z*7.31);vColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(2.1,1.5,.5),hm.z);')
+      .replace('#include <begin_vertex>', `
 float an=ofs.z*6.2831,ca=cos(an),sa=sin(an);vec3 transformed=position;transformed.xz=mat2(ca,-sa,sa,ca)*transformed.xz;
 float k=hm.y*smoothstep(uT*.5,uT*.3,length(wp-uC))*(.7+fract(ofs.z*13.7)*.7);transformed*=k;
 float bend=position.y*position.y,w=sin(uTime*1.6+wp.x*.12+wp.y*.08)*.6+sin(uTime*2.9+wp.x*.37-wp.y*.21)*.25;
@@ -296,6 +343,7 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
         for (let t = 0, n = 0; n < per && t < per * 30; t++) {
           const x = rnd(-HALF * .82, HALF * .82), z = rnd(-HALF * .82, HALF * .82), h = height(x, z), s = slopeAt(x, z);
           if (!ok[rule](h, s, forest(x, z))) continue;
+          { const bi = biome(x, z); if (bi === 1 && pre !== 'DeadTree_' && big !== 2) continue; if (bi === 2 && big === 1 && Math.random() > .12) continue; }
           const H = rnd(hr[0], hr[1]), sc = H / sz.y, yaw = rnd(0, 6.283);
           const M = new THREE.Matrix4().multiplyMatrices(T.makeTranslation(x, h - (big === 1 ? .25 : .05), z), Rm.makeRotationY(yaw)).multiply(Sm.makeScale(sc, sc, sc)).multiply(base);
           place.push({ x, z, M }); n++;

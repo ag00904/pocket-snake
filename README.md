@@ -36,6 +36,21 @@ An open-world 3D snake life simulator. Play it at https://ag00904.github.io/pock
 - A smooth-skinned python with a generated scale pattern, a shaped head, slit-pupil eyes and a flicking tongue
 - 8 species: mouse, frog, rabbit, quail (flies off) and deer/stag as prey; fox, wolf and eagle as predators
 
+**Snake species** (choose in the Snakes tab; most unlock by level)
+| Species | Real-world basis | Skill |
+|---|---|---|
+| Ball Python | West African constrictor, tough | Constrict: double damage, swallow deer early |
+| Western Diamondback | Desert pit viper, senses heat | Rattle: predators flee |
+| King Cobra | Longest venomous snake | Hood display: scares all predators nearby |
+| Black Mamba | Fastest snake in Africa | Burst: free sprint |
+| Green Anaconda | Heaviest snake, Amazon rivers | Water ambush: hidden and fast in water |
+
+**Real snake life:** cold-blooded body heat (bask in sun, cool in shade or water), thirst (drink at shallow water), skin shedding (eyes cloud over; rub on a rock to shed, leaving the old skin behind), digestion after big meals, tongue-flick Sense to find prey, and Hide to ambush and avoid predators.
+
+**Regions inspired by real places:** Sonoran Dunes (desert, cacti), Serengeti Plains (golden savanna, acacias), Amazon Wetlands (marsh pools), Western Ghats Forest (woodland). Each has its own temperature.
+
+**Controls:** left side of the screen is a joystick (small pushes give a slow, precise creep), drag the right side to look around; Strike, Boost, Sense, Hide and the species Skill are on-screen buttons. Steering sensitivity is in the pause menu.
+
 **Progression** (saved on the device, across all modes)
 - Snake level and XP; coins; mission stars
 - Upgrades: Swift scales (speed), Venom strike (reach and damage), Endurance (stamina), Slow metabolism (hunger)

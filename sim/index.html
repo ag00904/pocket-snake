@@ -36,11 +36,16 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #mm{width:108px;height:108px;border-radius:50%;box-shadow:0 0 0 3px #0008,0 4px 14px #0008}
 .ib{pointer-events:auto;width:44px;height:44px;border-radius:14px;border:0;background:var(--glass);color:var(--ink);display:grid;place-items:center;cursor:pointer}
 .ib svg{width:20px;height:20px}.ib[hidden]{display:none}
-.act{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));display:flex;gap:14px;align-items:flex-end}
+.act{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,auto);gap:10px;align-items:end;justify-items:center}
+.act .s{width:58px;height:58px;background:radial-gradient(circle at 40% 35%,#6b7a4acc,#2c3a1ccc);font-size:10.5px}
+.act .s.cd{opacity:.45}.act .s.on{box-shadow:0 0 18px #f2d38a;border-color:#f2d38a}
+.bar.t i{background:#f2c14e}.bar.w i{background:linear-gradient(90deg,#2f6fb0,#5ab4ff)}
+.reg{font:700 12px Cinzel,serif;color:#f2d38a;margin-top:4px}
+#chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.chip{font-size:11px;padding:3px 8px;border-radius:10px;background:#0d140dcc;border:1px solid #ffffff30}.chip.c{border-color:#5aa8ff;color:#bfe0ff}.chip.h{border-color:#ff6a3c;color:#ffc9b0}.chip.w{border-color:#5ab4ff;color:#cfe8ff}.chip.s{border-color:#c8b8ff;color:#e4dcff}.chip.d{border-color:#e9a23b;color:#ffe2b0}
 .act button{pointer-events:auto;border-radius:50%;border:2px solid #ffffff55;color:#fff;font:700 12px Cinzel,serif;cursor:pointer}
 #strike{width:92px;height:92px;background:radial-gradient(circle at 40% 35%,#e8794acc,#8f2f17cc)}
 #strike.cd{opacity:.5}
-#boost{width:70px;height:70px;background:radial-gradient(circle at 40% 35%,#4fc3c8cc,#1b6d72cc);margin-bottom:40px}
+#boost{width:70px;height:70px;background:radial-gradient(circle at 40% 35%,#4fc3c8cc,#1b6d72cc)}
 #boost.on{transform:scale(.94);box-shadow:0 0 24px #4fc3c8}
 #joy{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid #ffffff55;background:#0004;display:none}
 #joy i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#f4efe2cc}
@@ -107,6 +112,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 .skins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .sk{border-radius:12px;border:1px solid var(--line);background:#ffffff0d;color:var(--ink);padding:8px;cursor:pointer;font:500 12px Rubik,sans-serif;text-align:center}
 .sk i{display:block;height:44px;border-radius:22px;margin-bottom:6px}.sk.on{border-color:#f2d38a;box-shadow:0 0 0 1px #f2d38a inset}.sk:disabled{opacity:.5;cursor:default}
+.sps{display:grid;gap:8px}.spc{display:block;width:100%;text-align:left;border-radius:14px;border:1px solid var(--line);background:#ffffff0d;color:var(--ink);padding:10px 12px;cursor:pointer;font:400 12.5px Rubik,sans-serif}
+.spc>i{display:block;height:16px;border-radius:8px;margin-bottom:6px}.spc b{font:700 15px Cinzel,serif}.spc p{margin:3px 0 6px!important;font-size:12.5px}.spc.on{border-color:#f2d38a;box-shadow:0 0 0 1px #f2d38a inset}.spc:disabled{opacity:.5;cursor:default}
+.sb{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:center;font-size:11px;opacity:.85}.sb .bar{height:5px;margin:2px 0}.sb .bar i{background:linear-gradient(90deg,#c9a23b,#f2d38a)}
+.tag{display:inline-block;margin-top:6px;font-size:11px;padding:2px 8px;border-radius:8px;background:#f2d38a22;color:#f2d38a}
 .eyebrow{opacity:.7;font-size:12px}.goals{text-align:left;margin:0 0 10px;font-size:14px}.goals div{padding:4px 0;border-bottom:1px solid var(--line)}
 .starsx{list-style:none;padding:0;margin:0 0 10px;text-align:left;font-size:13px;opacity:.85}.starsx li{padding:2px 0}
 .rew{color:#f2d38a}
@@ -124,8 +133,8 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
  <div id="hurt"></div>
  <div class="stats">
   <div class="rank" id="rank">Hatchling</div><div class="len" id="len">Length 2.5 m · 0 prey</div>
-  <div class="bar f" title="Food"><i id="bF"></i></div><div class="bar s" title="Stamina"><i id="bS"></i></div><div class="bar h" title="Health"><i id="bH"></i></div>
-  <div class="bl"><span>Food · Stamina · Health</span><span id="clock"></span></div>
+  <div class="bar f" title="Food"><i id="bF"></i></div><div class="bar s" title="Stamina"><i id="bS"></i></div><div class="bar h" title="Health"><i id="bH"></i></div><div class="bar t" title="Body heat"><i id="bT"></i></div><div class="bar w" title="Water"><i id="bW"></i></div>
+  <div class="bl"><span>Food · Stamina · Health · Heat · Water</span><span id="clock"></span></div><div class="reg" id="region"></div><div id="chips"></div>
   <div id="mis" hidden><b id="mT"></b><div id="mG"></div><span id="mTime"></span></div>
   <div id="fam" hidden><b id="fObj"></b><span id="fInfo"></span><div class="bar m" title="Family food"><i id="bFam"></i></div><span style="opacity:.75">Family food</span></div>
  </div>
@@ -138,7 +147,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
  <div id="joy"><i id="knob"></i></div>
  <div id="msg"></div>
  <div id="toasts"></div><div id="pops"></div>
- <div class="act"><button id="boost" aria-label="Boost">BOOST</button><button id="strike" aria-label="Strike">STRIKE</button></div>
+ <div class="act"><button id="hideB" class="s" aria-label="Hide">HIDE</button><button id="abilB" class="s" aria-label="Species ability">SKILL</button><button id="senseB" class="s" aria-label="Sense prey">SENSE</button><span></span><button id="boost" aria-label="Boost">BOOST</button><button id="strike" aria-label="Strike">STRIKE</button></div>
 </div>
 
 <section class="ov" id="start"><div class="card hub">
@@ -148,15 +157,16 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="cur"><b id="hCoins">0</b><small>Coins</small></div><div class="cur"><b id="hStars">0</b><small>Stars</small></div>
  </div>
  <h1>Serpent</h1>
- <nav class="tabs" role="tablist"><button data-t="tPlay" aria-selected="true">Play</button><button data-t="tMis">Missions</button><button data-t="tUp">Upgrades</button><button data-t="tSkin">Skins</button><button data-t="tAch">Awards</button></nav>
+ <nav class="tabs" role="tablist"><button data-t="tPlay" aria-selected="true">Play</button><button data-t="tMis">Missions</button><button data-t="tUp">Upgrades</button><button data-t="tSkin">Snakes</button><button data-t="tAch">Awards</button></nav>
  <div class="tab" id="tPlay">
-  <button class="big" id="cont"></button>
+  <button class="big" id="cont"></button><p id="spLine" style="font-size:13px;margin:8px 0 0;opacity:.85"></p>
   <div class="modes"><button class="mode" id="goLife"><b>Snake Life</b><small>Find a mate, raise a family</small></button><button class="mode" id="goSurv"><b>Survival</b><small>Hatchling to Titanoboa</small></button></div>
   <h3>Daily challenges <small id="dReset"></small></h3><div id="daily"></div>
   <h3>Next achievement</h3><div id="nextA"></div>
   <details class="how"><summary>How to play</summary><ul>
    <li><b>Phone:</b> drag anywhere to steer. Hold Boost to sprint, tap Strike to lunge.</li>
-   <li><b>Keyboard:</b> W/↑ move, A/D or ←/→ turn, Shift sprint, Space strike.</li>
+   <li><b>Keyboard:</b> W/↑ move, A/D or ←/→ turn, Shift sprint, Space strike, Q sense, E hide, R species skill. On a phone, drag the right side of the screen to look around.</li>
+   <li><b>Real snake life:</b> you are cold-blooded, so bask in the sun when cold and find shade or water when hot. Drink at shallow water. When your eyes cloud over, rub against a rock to shed your skin. Big meals take time to digest.</li>
    <li><b>Prey:</b> mice, frogs, rabbits, quail and, from Adult, deer. Catch them in quick succession for combos.</li>
    <li><b>Predators:</b> foxes, wolves and eagles hunt eggs, young and small snakes. Strike to drive them off.</li>
   </ul></details>

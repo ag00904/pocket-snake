@@ -12,6 +12,10 @@ export const PALS = {
   coral: { base: [200, 40, 32], mid: [236, 200, 60], dark: [20, 16, 14], edge: [240, 214, 80], belly: [230, 200, 150] },
   albino: { base: [246, 236, 214], mid: [250, 244, 230], dark: [236, 190, 70], edge: [214, 160, 50], belly: [252, 248, 238] },
   mamba: { base: [52, 54, 50], mid: [70, 72, 66], dark: [28, 28, 26], edge: [14, 14, 12], belly: [150, 150, 130] },
+  rattler: { base: [176, 148, 104], mid: [206, 182, 136], dark: [104, 78, 50], edge: [52, 38, 24], belly: [232, 220, 190] },
+  cobra: { base: [96, 84, 52], mid: [150, 136, 92], dark: [54, 46, 28], edge: [30, 26, 16], belly: [226, 210, 150] },
+  blackmamba: { base: [104, 106, 96], mid: [120, 122, 110], dark: [80, 82, 74], edge: [64, 66, 60], belly: [196, 196, 170] },
+  anaconda: { base: [92, 104, 52], mid: [112, 120, 62], dark: [26, 26, 16], edge: [14, 14, 10], belly: [204, 196, 120] },
   golden: { base: [222, 170, 50], mid: [250, 210, 90], dark: [150, 96, 20], edge: [90, 56, 10], belly: [250, 236, 170] },
 };
 const skins = {};
@@ -34,7 +38,7 @@ const darkMat = new THREE.MeshStandardMaterial({ color: 0x120c06, roughness: .6 
 const tongueMat = new THREE.MeshStandardMaterial({ color: 0xb01e34, roughness: .35 });
 
 export class Snake {
-  constructor(scene, { pal = 'python', len = 3, girth = 1 } = {}) {
+  constructor(scene, { pal = 'python', len = 3, girth = 1, hood = false, rattle = false } = {}) {
     this.scene = scene; this.len = len; this.girth = girth; this.x = 0; this.z = 0; this.yaw = 0; this.spd = 0;
     this.phase = Math.random() * 9; this.path = []; this.alive = true; this.lunge = 0;
     const s = skin(pal);
@@ -52,7 +56,7 @@ export class Snake {
     const h = this.head = new THREE.Group();
     const hm = new THREE.Mesh(HG, this.mat); hm.castShadow = true; h.add(hm);
     for (const sx of [-1, 1]) {
-      const e = new THREE.Mesh(new THREE.SphereGeometry(.2, 16, 12), eyeMat); e.position.set(sx * .56, .26, .72); e.scale.set(.7, 1, 1); h.add(e);
+      const e = new THREE.Mesh(new THREE.SphereGeometry(.2, 16, 12), this.eyeMat || (this.eyeMat = eyeMat.clone())); e.position.set(sx * .56, .26, .72); e.scale.set(.7, 1, 1); h.add(e);
       const pu = new THREE.Mesh(new THREE.SphereGeometry(.2, 10, 8), pupilMat); pu.scale.set(.08, .85, .35); pu.position.set(sx * .69, .27, .8); h.add(pu);
       const no = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), darkMat); no.position.set(sx * .17, .2, 1.48); h.add(no);
       const lip = new THREE.Mesh(new THREE.TorusGeometry(1, .018, 4, 24, 1.15), darkMat); lip.rotation.set(0, sx > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
@@ -62,7 +66,21 @@ export class Snake {
     const tb = new THREE.Mesh(new THREE.BoxGeometry(.06, .03, .9), tongueMat); tb.position.z = .45; t.add(tb);
     for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, .35), tongueMat); f.position.set(sx * .07, 0, 1.02); f.rotation.y = sx * .4; t.add(f); }
     t.position.set(0, -.12, 1.5); h.add(t);
+    if (hood) { // cobra hood: two flaps behind the head that spread when displaying
+      this.hoodG = new THREE.Group(); for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), this.mat); f.scale.set(.75, .18, 1.05); f.position.set(sx * .62, -.05, -.95); f.rotation.z = sx * -.35; this.hoodG.add(f); }
+      this.hoodG.scale.setScalar(.01); h.add(this.hoodG);
+    }
+    if (rattle) { this.rattle = new THREE.Group(); const rm = new THREE.MeshStandardMaterial({ color: 0xcdb88a, roughness: .5 }); for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), rm); c.scale.set(.9 - i * .14, .6 - i * .08, .7); c.position.z = -i * .95; this.rattle.add(c); } scene.add(this.rattle); }
+    this.hood = 0; this.rise = 0; this.cloud = 0;
     scene.add(this.mesh, h);
+  }
+  // a pale, translucent copy of the current body, left behind after shedding
+  shedCopy() {
+    const g = new THREE.BufferGeometry(); g.setIndex(this.geo.index.clone());
+    for (const k of ['position', 'normal', 'uv']) g.setAttribute(k, this.geo.attributes[k].clone());
+    g.setDrawRange(0, this.geo.drawRange.count);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: this.mat.map, color: 0xf4ecd8, transparent: true, opacity: .55, roughness: .8, side: THREE.DoubleSide, depthWrite: false }));
+    m.frustumCulled = false; this.scene.add(m); return m;
   }
   radius() { return (.13 + Math.sqrt(this.len) * .075) * this.girth; }
   place(x, z, yaw = 0) {
@@ -122,9 +140,13 @@ export class Snake {
     const hy = Math.max(height(this.x, this.z), WATER - .3), ah = height(this.x + Math.sin(this.yaw) * r * 2, this.z + Math.cos(this.yaw) * r * 2);
     const lz = this.lunge * r * 1.2;
     this.head.position.set(this.x + Math.sin(this.yaw) * (lz - r * .2), hy + r * .72 + this.lunge * r * .3, this.z + Math.cos(this.yaw) * (lz - r * .2));
-    this.head.rotation.set(-Math.atan2(ah - hy, r * 2) * .8 - this.lunge * .25, this.yaw, 0, 'YXZ'); this.head.scale.setScalar(r * 1.12);
+    this.head.position.y += this.rise * r * 2.2;
+    this.head.rotation.set(-Math.atan2(ah - hy, r * 2) * .8 - this.lunge * .25 - this.rise * .35, this.yaw, 0, 'YXZ'); this.head.scale.setScalar(r * 1.12);
+    if (this.hoodG) this.hoodG.scale.setScalar(Math.max(.01, this.hood));
+    if (this.rattle) { const k = rings - 1, j = Math.max(0, k - 2), dx = cx[k] - cx[j], dz = cz[k] - cz[j]; this.rattle.position.set(cx[k], cy[k] + Math.sin(now * 60) * this.hood * .03, cz[k]); this.rattle.rotation.set(0, Math.atan2(dx, dz) + Math.PI, 0); this.rattle.scale.setScalar(Math.max(.05, cr[Math.max(0, k - 3)]) * .9); this.rattle.translateZ(0); }
+    this.eyeMat.color.setHex(this.cloud > .5 ? 0x9fb4c8 : 0xd9a21b);
     const tf = (now * 1.2 + this.phase * .05) % 2.2; this.tongue.visible = tf < .3; this.tongue.scale.z = Math.sin(Math.min(1, tf / .3) * Math.PI);
     if (tint) this.mat.color.copy(tint); else this.mat.color.setRGB(1, 1, 1);
   }
-  dispose() { this.scene.remove(this.mesh, this.head); this.geo.dispose(); this.mat.dispose(); }
+  dispose() { this.scene.remove(this.mesh, this.head); if (this.rattle) this.scene.remove(this.rattle); this.geo.dispose(); this.mat.dispose(); }
 }

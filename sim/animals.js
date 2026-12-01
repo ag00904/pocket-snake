@@ -167,7 +167,7 @@ export class Fauna {
       if (dp > 170 && !S.air) { if (dp > 230) this.spawn(a, ctx.px, ctx.pz, 60); a.g.visible = false; continue; }
       a.g.visible = dp < 140; let sp = 0;
       if (S.kind === 'prey') {
-        if (dp < S.flee && (ctx.rank >= S.min || a.k !== 'deer' || dp < 8)) { a.dir = Math.atan2(dpx, dpz) + Math.sin(now * 3 + a.ph) * .5; sp = S.spd; if (S.fly && dp < 5 && a.air <= 0) a.air = 2.6; }
+        if (dp < S.flee * (ctx.hidden ? .22 : 1) && (ctx.rank >= S.min || a.k !== 'deer' || dp < 8)) { a.dir = Math.atan2(dpx, dpz) + Math.sin(now * 3 + a.ph) * .5; sp = S.spd; if (S.fly && dp < 5 && a.air <= 0) a.air = 2.6; }
         else { a.idle -= dt; if (a.idle < 0) { a.idle = rnd(1, 4); a.dir += rnd(-1.5, 1.5); a.v = Math.random() < .45 ? 0 : S.spd * .22; a.eating = Math.random() < .5; } sp = a.v; }
         if (a.air > 0) { a.air -= dt; sp = 10; }
         this.walk(a, sp, dt, S.shore);
@@ -207,7 +207,7 @@ export class Fauna {
     let best = null, bd = 1e9;
     for (const t of ctx.targets) { if (!t.alive) continue; const d = Math.hypot(t.x - a.x, t.z - a.z); if (d < range && d < bd) { best = t; bd = d; } }
     const pl = ctx.player, d = Math.hypot(pl.x - a.x, pl.z - a.z);
-    if (ctx.rank <= a.S.huntRank && d < playerRange && d < bd) best = { get x() { return pl.x; }, get z() { return pl.z; }, alive: true, kind: 'player' };
+    if (!ctx.hidden && ctx.rank <= a.S.huntRank && d < playerRange && d < bd) best = { get x() { return pl.x; }, get z() { return pl.z; }, alive: true, kind: 'player' };
     return best;
   }
   walk(a, sp, dt, shore = false) {
