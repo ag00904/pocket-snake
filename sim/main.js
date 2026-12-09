@@ -13,7 +13,8 @@ import { BIOMES, biome } from './world.js';
 
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem('sim_' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sim_' + k, v); } catch (e) { } } };
-const cfg = { q: store.get('q', matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n') };
+const lowEnd = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
+const cfg = { fps: store.get('fps', '60'), perf: store.get('perf', /[?&]perf/.test(location.search) ? '1' : '0'), q: store.get('q', lowEnd ? 'l' : matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n') };
 let SP = SPECIES[0];
 
 const cv = $('gl');
@@ -467,15 +468,33 @@ function render(dt, now) {
   R.render(scene, cam);
 }
 let mmT = 0;
-function resize() { R.setPixelRatio(Math.min(devicePixelRatio, cfg.q === 'h' ? 2 : cfg.q === 'm' ? 1.5 : 1)); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+// Dynamic resolution: the render scale drops when frames run long and recovers when there is headroom.
+const dprMax = () => Math.min(devicePixelRatio, cfg.q === 'h' ? 2 : cfg.q === 'm' ? 1.5 : 1);
+let dprScale = 1;
+function resize() { R.setPixelRatio(dprMax() * dprScale); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 const clock = new THREE.Clock();
-function frame() { const dt = Math.min(clock.getDelta(), .05), now = clock.elapsedTime; if (state === 'play') update(dt, now); render(dt, now); requestAnimationFrame(frame); }
+// Frame loop: smoothed timestep (no jumps from one slow frame), optional 30 fps battery saver, adaptive resolution.
+let dtS = 1 / 60, skip = 0, slowT = 0, fastT = 0, pf = { t: 0, n: 0, ms: 0 };
+function frame() {
+  requestAnimationFrame(frame);
+  const raw = clock.getDelta(); skip += raw;
+  if (cfg.fps === '30' && skip < 1 / 31) return;
+  const real = Math.min(skip, .1); skip = 0;
+  dtS += (Math.min(real, 1 / 20) - dtS) * .25; const dt = dtS, now = clock.elapsedTime;
+  const t0 = performance.now();
+  if (state === 'play') update(dt, now); render(dt, now);
+  const work = performance.now() - t0, budget = cfg.fps === '30' ? 33 : 16.7;
+  if (real * 1000 > budget * 1.35) { slowT += real; fastT = 0; } else { fastT += real; slowT = Math.max(0, slowT - real * .5); }
+  if (slowT > 2 && dprScale > .6) { dprScale = Math.max(.6, dprScale - .1); slowT = 0; resize(); }
+  if (fastT > 6 && dprScale < 1) { dprScale = Math.min(1, dprScale + .1); fastT = 0; resize(); }
+  if (cfg.perf === '1') { pf.t += real; pf.n++; pf.ms += work; if (pf.t > .5) { const i = R.info.render; $('perf').textContent = `${(pf.n / pf.t).toFixed(0)} fps · ${(pf.ms / pf.n).toFixed(1)} ms · ${i.calls} draws · ${(i.triangles / 1000).toFixed(0)}k tris · ${(dprScale * 100) | 0}% res`; pf = { t: 0, n: 0, ms: 0 }; } }
+}
 
 /* ---------- menus ---------- */
-const OPTS = [['sens', 'Steering', [['l', 'Smooth'], ['n', 'Normal'], ['h', 'Sharp']]], ['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
+const OPTS = [['sens', 'Steering', [['l', 'Smooth'], ['n', 'Normal'], ['h', 'Sharp']]], ['fps', 'Frame rate', [['60', '60 fps'], ['30', 'Battery saver']]], ['perf', 'Performance info', [['0', 'Off'], ['1', 'On']]], ['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
 $('opts').innerHTML = OPTS.map(([k, l, vs]) => `<div class="row"><span>${l}</span><div class="seg">${vs.map(([v, t]) => `<button data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('') + '<p style="font-size:13px;margin:10px 0 0">Graphics changes apply after a reload.</p>';
-const sync = () => { for (const b of document.querySelectorAll('#opts button')) b.setAttribute('aria-pressed', cfg[b.dataset.k] === b.dataset.v); }; sync();
+const sync = () => { for (const b of document.querySelectorAll('#opts button')) b.setAttribute('aria-pressed', cfg[b.dataset.k] === b.dataset.v); $('perf').hidden = cfg.perf !== '1'; }; sync();
 $('opts').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; cfg[b.dataset.k] = b.dataset.v; store.set(b.dataset.k, b.dataset.v); sync(); });
 $('goLife').onclick = () => start('life'); $('goSurv').onclick = () => start('survival');
 /* ---------- hub ---------- */
@@ -560,4 +579,4 @@ mode = 'survival'; reset(); requestAnimationFrame(frame);
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))
     .then(() => { try { if (G.nature) W.loadNature(G.nature); fauna.useModels(G); lt.textContent = 'Animals and nature models by Quaternius (CC0)'; } catch (e) { console.error(e); lt.textContent = 'Using built-in models'; } window.__models = G; });
 }
-window.__sim = { get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
+window.__sim = { R, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };

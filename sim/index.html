@@ -76,6 +76,7 @@ h2{font:700 30px/1.1 Cinzel,serif;margin:0 0 10px}
 button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #mis{margin-top:12px;padding:10px 12px;border-radius:12px;background:#0d140dcc;border:1px solid #f2d38a55;font-size:12.5px}
 #mis[hidden]{display:none}
+#perf{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font:600 11px ui-monospace,monospace;background:#000a;color:#9f9;padding:3px 8px;border-radius:6px;white-space:nowrap}#perf[hidden]{display:none}
 #mis b{display:block;font:700 14px Cinzel,serif;color:#f2d38a;margin-bottom:4px}
 #mG .g{display:flex;justify-content:space-between;gap:8px}#mG .bar{height:6px;margin:3px 0 6px}#mG .bar i{background:linear-gradient(90deg,#c9a23b,#f2d38a)}
 #mTime{opacity:.8;font-variant-numeric:tabular-nums}
@@ -146,6 +147,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
  </div>
  <div id="joy"><i id="knob"></i></div>
  <div id="msg"></div>
+ <div id="perf" hidden></div>
  <div id="toasts"></div><div id="pops"></div>
  <div class="act"><button id="hideB" class="s" aria-label="Hide">HIDE</button><button id="abilB" class="s" aria-label="Species ability">SKILL</button><button id="senseB" class="s" aria-label="Sense prey">SENSE</button><span></span><button id="boost" aria-label="Boost">BOOST</button><button id="strike" aria-label="Strike">STRIKE</button></div>
 </div>
