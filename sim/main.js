@@ -347,16 +347,17 @@ const LM = {};
   LM.pines = find((x, z, h) => h > 2 && h < 13 && forest(x, z) > .6, 40, 140);
   LM.boulder = find((x, z, h) => h > 1.5 && h < 10 && slopeAt(x, z) < .5 && Math.hypot(x - (LM.meadow?.x ?? 0), z - (LM.meadow?.z ?? 0)) > 40, 70, 150);
   LM.peak = peak;
-  const rg = rockGeo(2);
+  const rg = rockGeo(2), stones = [];
   for (const k in LM) {
     const p = LM[k]; if (!p) { delete LM[k]; continue; } p.name = LMN[k]; p.lm = 1;
     const n = k === 'boulder' ? 1 : 5;
     for (let i = 0; i < n; i++) {
       const a = i / n * 6.283, rr = k === 'boulder' ? 0 : 3.4, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr, m = new THREE.Mesh(rg, W.rockMat);
       const sc = k === 'boulder' ? 3.4 : .55; m.scale.set(sc, sc * (k === 'boulder' ? .9 : 2.4), sc); m.position.set(x, height(x, z) + sc * .6, z); m.rotation.y = a;
-      m.castShadow = m.receiveShadow = true; scene.add(m); if (k === 'boulder') W.obstacles.push({ x, z, r: 3.2 });
+      m.updateMatrix(); stones.push(m.matrix.clone()); if (k === 'boulder') W.obstacles.push({ x, z, r: 3.2 });
     }
   }
+  const im = new THREE.InstancedMesh(rg, W.rockMat, stones.length); stones.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; scene.add(im); // one draw call for all standing stones
 }
 const ringGeo = new THREE.TorusGeometry(1.9, .17, 10, 36);
 const playerTgt = { get x() { return player.x; }, get z() { return player.z; }, alive: true, kind: 'player' };
@@ -462,6 +463,7 @@ function render(dt, now) {
   }
   camPos.lerp(V, Math.min(1, dt * 5)); cam.position.copy(camPos);
   look.set(player.x + Math.sin(player.yaw) * 3, hy + r * 2 + .4, player.z + Math.cos(player.yaw) * 3); cam.lookAt(look);
+  { const fx = look.x - cam.position.x, fz = look.z - cam.position.z, l = Math.hypot(fx, fz) || 1, hf = Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect); W.view = { x: cam.position.x, z: cam.position.z, fx: fx / l, fz: fz / l, c: Math.cos(Math.min(Math.PI * .95, hf + .7)) }; }
   W.update(dt, now, player.x, hy, player.z, tod); W.sky.position.copy(cam.position);
   beacon.material.opacity = .18 + Math.sin(now * 3) * .08;
   mmT -= dt; if (mmT <= 0 && state !== 'start') { mmT = .15; drawMap(); }
@@ -573,10 +575,10 @@ const best = +store.get('best', '0'); if (best) $('bestT').textContent = 'Your r
 mode = 'survival'; reset(); requestAnimationFrame(frame);
 { // load the Quaternius CC0 models; the game is playable with code-built stand-ins meanwhile
   const files = { nature: 'assets/nature.glb', deer: 'assets/Deer.glb', stag: 'assets/Stag.glb', fox: 'assets/Fox.glb', wolf: 'assets/Wolf.glb', eagle: 'assets/Eagle.glb' };
-  const sizes = { nature: 5991900, deer: 575884, stag: 611324, fox: 607688, wolf: 615912, eagle: 1921496 }, tot = Object.values(sizes).reduce((a, b) => a + b), got = {}, G = {};
+  const sizes = { nature: 5991900, deer: 575884, stag: 611324, fox: 607688, wolf: 615912, eagle: 1744384 }, tot = Object.values(sizes).reduce((a, b) => a + b), got = {}, G = {};
   const lt = $('loadT'), prog = () => { const n = Object.values(got).reduce((a, b) => a + b, 0); lt.textContent = 'Loading 3D models… ' + Math.min(100, Math.round(n / tot * 100)) + '%'; };
   const ld = new GLTFLoader(); prog();
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))
     .then(() => { try { if (G.nature) W.loadNature(G.nature); fauna.useModels(G); lt.textContent = 'Animals and nature models by Quaternius (CC0)'; } catch (e) { console.error(e); lt.textContent = 'Using built-in models'; } window.__models = G; });
 }
-window.__sim = { R, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
+window.__sim = { R, scene, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };

@@ -1,6 +1,27 @@
 // Small prey built in code with organic shapes and countershading (darker back, pale belly), each with its own animation.
 import * as THREE from '../three.module.min.js';
 import { furTex } from './textures.js';
+import { mergeGeometries } from './lib/BufferGeometryUtils.js';
+
+// Merge every group's mesh children into one vertex-coloured mesh, so a whole animal costs a handful of draw calls
+// (moving parts stay in their own pivot groups and keep animating).
+const bakedMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .65, side: THREE.DoubleSide });
+function bake(root) {
+  const groups = []; root.traverse(o => { if (o.children.some(c => c.isMesh)) groups.push(o); });
+  for (const grp of groups) {
+    const meshes = grp.children.filter(c => c.isMesh); if (meshes.length < 2) continue;
+    const geos = meshes.map(m => {
+      m.updateMatrix(); let g = m.geometry.clone().applyMatrix4(m.matrix); if (g.index) g = g.toNonIndexed();
+      const n = g.attributes.position.count, mat = m.material;
+      if (!g.attributes.color || !mat.vertexColors) { const c = mat.color, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k);
+      return g;
+    });
+    const merged = new THREE.Mesh(mergeGeometries(geos), bakedMat); merged.castShadow = true;
+    meshes.forEach(m => grp.remove(m)); grp.add(merged);
+  }
+  return root;
+}
 
 const fur = furTex();
 const furMat = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 });
@@ -46,7 +67,7 @@ export function mouse() {
     tail.rotation.y = Math.sin(now * (mv ? 9 : 2) + a.ph) * (mv ? .45 : .2);
     head.rotation.x = mv ? 0 : Math.sin(now * 3 + a.ph) * .08; head.position.z = .095 + Math.sin(now * 25) * .002;
   };
-  return g;
+  return bake(g);
 }
 
 export function rabbit() {
@@ -76,7 +97,7 @@ export function rabbit() {
     g.ears.forEach((p, i) => p.rotation.x = mv ? -.7 - h * .2 : Math.sin(now * (1.3 + i * .4) + a.ph) * .25 - .1);
     head.position.z = .14 + (mv ? 0 : Math.sin(now * 22) * .003);
   };
-  return g;
+  return bake(g);
 }
 
 export function frog() {
@@ -101,7 +122,7 @@ export function frog() {
     legs.forEach(p => { p.rotation.x = -h * 1.1; });
     body.rotation.x = -h * .35; throat.scale.y = .5 + Math.max(0, Math.sin(now * 4 + a.ph)) * .35;
   };
-  return g;
+  return bake(g);
 }
 
 export function quail() {
@@ -126,5 +147,5 @@ export function quail() {
     const f = fly ? Math.sin(now * 32) * .9 : 0; g.wings.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * f);
     body.rotation.x = fly ? -.25 : 0;
   };
-  return g;
+  return bake(g);
 }

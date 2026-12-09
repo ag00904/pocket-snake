@@ -166,7 +166,7 @@ export class Fauna {
       if (a.dead) { if (a.dying > 0) { a.dying -= dt; a.mixer.update(dt); if (a.dying <= 0) a.g.visible = false; } a.respawn -= dt; if (a.respawn < 0) { this.spawn(a, ctx.px, ctx.pz, 70); a.g.visible = true; if (a.model) { a.cur = null; this.play(a, a.S.air ? 'fly' : 'idle'); } } continue; }
       const S = a.S, dpx = a.x - ctx.px, dpz = a.z - ctx.pz, dp = Math.hypot(dpx, dpz);
       if (dp > 170 && !S.air) { if (dp > 230) this.spawn(a, ctx.px, ctx.pz, 60); a.g.visible = false; continue; }
-      a.g.visible = dp < 140; let sp = 0;
+      a.g.visible = dp < (S.kind === 'pred' ? 140 : a.k === 'deer' ? 110 : 45); let sp = 0;
       if (S.kind === 'prey') {
         if (dp < S.flee * (ctx.hidden ? .22 : 1) && (ctx.rank >= S.min || a.k !== 'deer' || dp < 8)) { a.dir = Math.atan2(dpx, dpz) + Math.sin(now * 3 + a.ph) * .5; sp = S.spd; if (S.fly && dp < 5 && a.air <= 0) a.air = 2.6; }
         else { a.idle -= dt; if (a.idle < 0) { a.idle = rnd(1, 4); a.dir += rnd(-1.5, 1.5); a.v = Math.random() < .45 ? 0 : S.spd * .22; a.eating = Math.random() < .5; } sp = a.v; }

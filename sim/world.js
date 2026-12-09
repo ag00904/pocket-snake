@@ -306,7 +306,8 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
   W.sky = sky; W.skyMat = skyMat;
 
   /* ---------- Quaternius Stylized Nature models (CC0), instanced and distance-culled ---------- */
-  const near = q === 'h' ? 150 : q === 'm' ? 120 : 95, nearS = q === 'h' ? 60 : q === 'm' ? 48 : 36;
+  const near = q === 'h' ? 130 : q === 'm' ? 95 : 58, nearS = q === 'h' ? 50 : q === 'm' ? 40 : 28;
+  W.view = { x: 0, z: 0, fx: 0, fz: 1, c: -1 };
   let natures = [], cullT = 99;
   W.loadNature = gltf => {
     for (const m of W.procVeg) scene.remove(m);
@@ -370,14 +371,17 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
     cullT = 99;
   };
   const tmp = new THREE.Matrix4();
+  // draw only instances near the player and inside a widened view cone of the camera
   W.cull = (px, pz) => {
+    const v = W.view;
     for (const n of natures) {
       let c = 0; const R2 = n.R * n.R;
-      for (const p of n.place) { const dx = p.x - px, dz = p.z - pz; if (dx * dx + dz * dz > R2) continue; for (const { im, pm } of n.ims) im.setMatrixAt(c, tmp.multiplyMatrices(p.M, pm)); c++; }
+      for (const p of n.place) { const dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz; if (d2 > R2) continue;
+        if (d2 > 144) { const vx = p.x - v.x, vz = p.z - v.z, l = Math.hypot(vx, vz) || 1; if ((vx * v.fx + vz * v.fz) / l < v.c) continue; } for (const { im, pm } of n.ims) im.setMatrixAt(c, tmp.multiplyMatrices(p.M, pm)); c++; }
       for (const { im } of n.ims) { im.count = c; im.instanceMatrix.needsUpdate = true; }
     }
   };
   const upd = W.update;
-  W.update = (dt, now, px, py, pz, tod) => { upd(dt, now, px, py, pz, tod); cullT += dt; if (cullT > .5 && natures.length) { cullT = 0; W.cull(px, pz); } };
+  W.update = (dt, now, px, py, pz, tod) => { upd(dt, now, px, py, pz, tod); cullT += dt; if (cullT > .25 && natures.length) { cullT = 0; W.cull(px, pz); } };
   return W;
 }
