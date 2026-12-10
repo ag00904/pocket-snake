@@ -4,6 +4,7 @@ import { Snake } from './snake.js';
 import { Fauna } from './animals.js';
 import { eggTex } from './textures.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
+import { MeshoptDecoder } from './lib/meshopt_decoder.module.js';
 import { prof, save, levelOf, xpAt, addXP, totalStars, UPGRADES, MAXUP, upCost, buyUp, SKINS, ACH, stat, rollDaily, dailyDefs, claimDaily, bump, nextAch } from './progress.js';
 import { CHAPTERS, ALL, byId, MissionRun } from './missions.js';
 import { rockGeo, slopeAt } from './world.js';
@@ -120,8 +121,34 @@ function reset() {
 function start(m) { mode = m; ensureAudio(); reset(); state = 'play'; showOv(null); lock(true); $('fam').hidden = mode !== 'life'; $('mis').hidden = true; if (mode === 'life') say('Find a mate', 'Follow the light beam. The pink dot on your map is ' + L.name); else say('Hatchling', 'Find something small to eat'); }
 function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.hidden = o.id !== id; }
 function togglePause() { if (state === 'play') { state = 'pause'; showOv('paused'); lock(false); } else if (state === 'pause') { state = 'play'; showOv(null); lock(true); } }
-document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); if (state === 'play') togglePause(); } });
+addEventListener('pagehide', saveRun);
+/* ---------- autosave: an open-world run survives closing the app ---------- */
+const RUNKEY = 'run_v1';
+function saveRun() {
+  if (!(mode === 'life' || mode === 'survival') || !P || !player || !player.alive || (state !== 'play' && state !== 'pause')) return;
+  const d = { mode, at: Date.now(), x: player.x, z: player.z, yaw: player.yaw, len: player.len, tod,
+    P: { food: P.food, sta: P.sta, hp: P.hp, eaten: P.eaten, maxLen: P.maxLen, t: P.t, heat: P.heat, water: P.water, nextShed: P.nextShed, carry: P.carry } };
+  if (L) d.L = { stage: L.stage, name: L.name, fam: L.fam, t: L.t, season: L.season, raised: L.raised, eggs: L.eggs.filter(e => e.alive).length, babies: L.babies.filter(b => b.alive).map(b => b.len) };
+  store.set(RUNKEY, JSON.stringify(d));
+}
+const clearRun = () => store.set(RUNKEY, '');
+function savedRun() { try { const d = JSON.parse(store.get(RUNKEY, '') || 'null'); return d && Date.now() - d.at < 14 * 864e5 ? d : null; } catch (e) { return null; } }
+function resumeRun() {
+  const d = savedRun(); if (!d) return; start(d.mode);
+  player.len = d.len; player.place(d.x, d.z, d.yaw); Object.assign(P, d.P); P.rank = rankOf(player.len); tod = d.tod;
+  camYaw = player.yaw; camPos.set(player.x - Math.sin(camYaw) * 8, height(player.x, player.z) + 5, player.z - Math.cos(camYaw) * 8);
+  if (L && d.L) {
+    Object.assign(L, { stage: d.L.stage, name: d.L.name, fam: d.L.fam, t: d.L.t, season: d.L.season, raised: d.L.raised });
+    if (L.stage === 'home') L.mate.place(player.x - Math.sin(player.yaw) * 4, player.z - Math.cos(player.yaw) * 4, player.yaw);
+    else if (L.stage !== 'mate') L.mate.place(W.den.x + 3, W.den.z, 0);
+    for (let i = 0; i < d.L.eggs; i++) { const a = i / d.L.eggs * 6.28; L.eggs.push(makeEgg(W.den.x + Math.cos(a) * .5, W.den.z + Math.sin(a) * .5)); }
+    for (const len of d.L.babies) { const b = new Snake(scene, { pal: 'baby', len, girth: .9 }); b.place(W.den.x + rnd(-3, 3), W.den.z + rnd(-3, 3), rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); }
+  }
+  say('Welcome back', 'Your run was restored');
+}
 function die(why) {
+  clearRun();
   state = 'over'; player.alive = false; lock(false); tone(300, 60, .8, 'sawtooth'); buzz([120, 60, 200]);
   if (mode === 'mission' && M) { M.over = true; return setTimeout(() => missionEnd(why), 1200); }
   const best = +store.get('best', '0'); if (P.maxLen > best) store.set('best', P.maxLen.toFixed(1));
@@ -189,7 +216,7 @@ function lifeUpdate(dt) {
 
 /* ---------- main update ---------- */
 function update(dt, now) {
-  P.t += dt; tod = (tod + dt / 300) % 1;
+  P.t += dt; tod = (tod + dt / 300) % 1; P.saveT = (P.saveT || 0) + dt; if (P.saveT > 20) { P.saveT = 0; saveRun(); }
   const r = player.radius();
   let want = 0, turn = 0, boost = keys.ShiftLeft || keys.ShiftRight || boostT;
   if (keys.KeyW || keys.ArrowUp) want = 1; if (keys.KeyA || keys.ArrowLeft) turn += 1; if (keys.KeyD || keys.ArrowRight) turn -= 1;
@@ -511,6 +538,7 @@ function hub(t = tab) {
   const lv = levelOf(prof.xp), a = xpAt(lv), b = xpAt(lv + 1);
   $('hLv').textContent = lv; $('hXp').style.width = ((prof.xp - a) / (b - a) * 100) + '%'; $('hXpT').textContent = (prof.xp - a) + ' / ' + (b - a) + ' XP to level ' + (lv + 1);
   $('hCoins').textContent = prof.coins; $('hStars').textContent = totalStars() + '/' + ALL.length * 3;
+  { const d = savedRun(), b = $('resumeRun'); b.hidden = !d; if (d) { b.innerHTML = `Resume your run<small>${d.mode === 'life' ? 'Snake Life' : 'Survival'} · ${d.len.toFixed(1)} m · saved ${new Date(d.at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</small>`; b.onclick = resumeRun; } }
   const nm = nextMission(); const c = $('cont');
   c.innerHTML = nm ? `Continue: ${nm.title}<small>Chapter ${nm.chapter + 1} · ${CHAPTERS[nm.chapter].name} · mission ${nm.index + 1} of ${ALL.length}</small>` : 'All missions complete<small>Replay any mission for three stars</small>';
   c.onclick = () => nm ? brief(nm) : hub('tMis');
@@ -561,7 +589,7 @@ $('rRetry').onclick = () => startMission(curDef);
 $('rBoard').onclick = () => { clearMission(); state = 'start'; showOv('start'); hub('tMis'); };
 hub('tPlay');
 $('again').onclick = () => start(mode); $('restart').onclick = () => mode === 'mission' ? startMission(curDef) : start(mode); $('resume').onclick = togglePause; $('pauseB').onclick = togglePause;
-$('menuB').onclick = $('menuB2').onclick = () => { clearMission(); state = 'start'; lock(false); showOv('start'); hub(); };
+$('menuB').onclick = $('menuB2').onclick = () => { saveRun(); clearMission(); state = 'start'; lock(false); showOv('start'); hub(); };
 const best = +store.get('best', '0'); if (best) $('bestT').textContent = 'Your record: ' + best + ' m (' + RANKS[rankOf(best)][1] + ')';
 { // full screen
   const fb = $('fsB'), d = document, el = d.documentElement, ic = $('fsI');
@@ -575,10 +603,10 @@ const best = +store.get('best', '0'); if (best) $('bestT').textContent = 'Your r
 mode = 'survival'; reset(); requestAnimationFrame(frame);
 { // load the Quaternius CC0 models; the game is playable with code-built stand-ins meanwhile
   const files = { nature: 'assets/nature.glb', deer: 'assets/Deer.glb', stag: 'assets/Stag.glb', fox: 'assets/Fox.glb', wolf: 'assets/Wolf.glb', eagle: 'assets/Eagle.glb' };
-  const sizes = { nature: 5991900, deer: 575884, stag: 611324, fox: 607688, wolf: 615912, eagle: 1744384 }, tot = Object.values(sizes).reduce((a, b) => a + b), got = {}, G = {};
+  const sizes = { nature: 2240108, deer: 181416, stag: 192332, fox: 200684, wolf: 203112, eagle: 504128 }, tot = Object.values(sizes).reduce((a, b) => a + b), got = {}, G = {};
   const lt = $('loadT'), prog = () => { const n = Object.values(got).reduce((a, b) => a + b, 0); lt.textContent = 'Loading 3D models… ' + Math.min(100, Math.round(n / tot * 100)) + '%'; };
-  const ld = new GLTFLoader(); prog();
+  const ld = new GLTFLoader(); ld.setMeshoptDecoder(MeshoptDecoder); prog();
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))
     .then(() => { try { if (G.nature) W.loadNature(G.nature); fauna.useModels(G); lt.textContent = 'Animals and nature models by Quaternius (CC0)'; } catch (e) { console.error(e); lt.textContent = 'Using built-in models'; } window.__models = G; });
 }
-window.__sim = { R, scene, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
+window.__sim = { R, scene, saveRun, resumeRun, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };

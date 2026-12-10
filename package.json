@@ -1,0 +1,9 @@
+{
+  "name": "snake-life",
+  "private": true,
+  "scripts": {
+    "build": "esbuild sim/main.js --bundle --minify --format=esm --target=es2020 --outfile=sim/app.js --alias:three=./three.module.min.js --legal-comments=none",
+    "test": "npm run build && node tests/smoke.cjs"
+  },
+  "devDependencies": { "esbuild": "0.24.0" }
+}

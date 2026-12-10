@@ -31,6 +31,14 @@ const PORT = 8800 + Math.floor(Math.random() * 100), BUDGET = { calls: 150, tris
       log(`mode ${m}: state=${st} draws=${info.calls} tris=${info.tris}${info.calls > BUDGET.calls || info.tris > BUDGET.tris ? '  (OVER PHONE BUDGET)' : ''}`);
       if (st !== 'play') failed = true;
     }
+    // autosave and resume
+    {
+      await page.evaluate(() => { const s = window.__sim; s.start('survival'); s.player.len = 7.3; s.saveRun(); s.start('life'); });
+      await page.waitForTimeout(800);
+      await page.evaluate(() => window.__sim.resumeRun()); await page.waitForTimeout(1200);
+      const r = await page.evaluate(() => ({ st: window.__sim.state, len: +window.__sim.player.len.toFixed(1) }));
+      const ok = r.st === 'play' && r.len === 7.3; log(`autosave/resume: ${ok ? 'ok' : 'FAIL ' + JSON.stringify(r)}`); if (!ok) failed = true;
+    }
     for (let i = 1; i <= 16; i++) {
       const id = 'm' + i;
       await page.evaluate(id => window.__sim.startMission(id), id); await page.waitForTimeout(1500);
