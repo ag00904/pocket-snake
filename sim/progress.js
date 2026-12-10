@@ -38,6 +38,7 @@ export const ACH = [
   { id: 'rabbit', name: 'Rabbit chaser', desc: 'Catch 15 rabbits', stat: 'eat_rabbit', n: 15, coins: 80 },
   { id: 'deer', name: 'Big game', desc: 'Swallow a deer', stat: 'eat_deer', n: 1, coins: 100 },
   { id: 'fox', name: 'Fox bane', desc: 'Defeat 5 foxes', stat: 'kill_fox', n: 5, coins: 100 },
+  { id: 'mongoose', name: 'Mongoose match', desc: 'Defeat a mongoose', stat: 'kill_mongoose', n: 1, coins: 120 },
   { id: 'wolf', name: 'Wolf slayer', desc: 'Defeat 3 wolves', stat: 'kill_wolf', n: 3, coins: 150 },
   { id: 'eagle', name: 'Sky guard', desc: 'Drive off 2 eagles for good', stat: 'kill_eagle', n: 2, coins: 150 },
   { id: 'parent', name: 'Proud parent', desc: 'Raise 5 young to adulthood', stat: 'young', n: 5, coins: 150 },

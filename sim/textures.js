@@ -96,7 +96,8 @@ export function skinTex(p) {
     else {
       const n = tf(um * 2 % 1, v, 3, 12, 4), n2 = tf((um * 2 + .37) % 1, (v + .21) % 1, 4, 16, 3);
       c = p.base.slice();
-      if (side < .72) {
+      if (p.bands) { const vv = v * p.bands + side * .35, f = vv - Math.floor(vv); if (f < .14) c = mix(p.mid, p.base, f / .14 * .5); c = mix(c, p.dark, n * .3); } // king cobra: pale chevron bands
+      else if (side < .72) {
         if (n > .6) c = mix(p.mid, p.base, Math.min(1, (n - .6) * 6));
         if (n > .54 && n <= .6) c = p.edge.slice(); else if (n > .48 && n <= .54) c = p.dark.slice();
       }

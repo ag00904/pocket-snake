@@ -106,6 +106,7 @@ export const SPECIES = {
   quail: { n: 14, size: .35, spd: 6, flee: 9, grow: .4, food: 14, min: 0, kind: 'prey', fly: true, build: PREY.quail, label: 'quail' },
   deer: { n: 9, size: 1.2, spd: 9.5, flee: 22, grow: 2, food: 55, min: 2, kind: 'prey', build: deer, label: 'deer' },
   fox: { n: 5, size: .8, spd: 7.8, hp: 3, kind: 'pred', build: fox, label: 'fox', dmg: 14, huntRank: 1, fearRank: 4 },
+  mongoose: { n: 4, size: .7, spd: 8.6, hp: 3, kind: 'pred', build: PREY.mongoose, label: 'mongoose', dmg: 12, huntRank: 3, fearRank: 9 },
   wolf: { n: 3, size: 1, spd: 9, hp: 4, kind: 'pred', build: fox, label: 'wolf', dmg: 22, huntRank: 2, fearRank: 5 },
   eagle: { n: 2, size: 1, spd: 15, hp: 2, kind: 'pred', air: true, build: eagle, label: 'eagle', dmg: 18, huntRank: 1 },
 };

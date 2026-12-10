@@ -114,12 +114,26 @@ export function createWorld(scene, R, q) {
   }
   for (const t of [ground.map, ground.nor]) t.repeat.set(WS / 5, WS / 5);
   const terrain = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, map: ground.map, normalMap: ground.nor, normalScale: new THREE.Vector2(1, 1), roughness: .96, envMapIntensity: .35 }));
+  terrain.material.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D(map, vMapUv); vec4 macro = texture2D(map, vMapUv * .13 + .37); vec4 macro2 = texture2D(map, vMapUv * .041 + .71);
+  sampledDiffuseColor.rgb *= mix(.8, 1.2, macro.g) * mix(.88, 1.12, macro2.r); diffuseColor *= sampledDiffuseColor;
+#endif`); }; // breaks up visible tiling
   terrain.receiveShadow = true; scene.add(terrain);
 
   /* ---------- water ---------- */
   waterN.repeat.set(70, 70);
   const water = new THREE.Mesh(new THREE.PlaneGeometry(WS * 2.6, WS * 2.6), new THREE.MeshStandardMaterial({ color: 0x12404f, roughness: .04, metalness: .15, normalMap: waterN, normalScale: new THREE.Vector2(.35, .35), transparent: true, opacity: .86, envMapIntensity: 1.5 }));
   water.rotation.x = -Math.PI / 2; water.position.y = WATER; water.receiveShadow = true; scene.add(water);
+  water.material.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uH: gU.uH, uW: gU.uW, uTime: gU.uTime });
+    sh.vertexShader = 'varying vec3 vWP;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    sh.fragmentShader = 'varying vec3 vWP;uniform sampler2D uH;uniform float uW,uTime;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  float gh = texture2D(uH, vWP.xz / uW + .5).x, dep = max(0., vWP.y - gh);
+  diffuseColor.rgb = mix(vec3(.22, .46, .42), diffuseColor.rgb, smoothstep(.0, 3.5, dep));
+  diffuseColor.a *= mix(.35, 1., smoothstep(.0, 2.5, dep));
+  float foam = (1. - smoothstep(.0, .35, dep)) * (.6 + .4 * sin(uTime * 2. + vWP.x * 1.7 + vWP.z * 1.3));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.92, .95, .95), foam * .7);`);
+  };
 
   /* ---------- sky, sun and environment reflections ---------- */
   const skyU = { top: { value: new THREE.Color() }, bot: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: new THREE.Color() } };
@@ -209,6 +223,29 @@ export function createWorld(scene, R, q) {
     C.setHSL([.0, .13, .75, .58, .9][i % 5], .75, .62); flowers.setColorAt(nf++, C);
   }
   flowers.count = nf;
+
+  /* ---------- bamboo clumps (Western Ghats forest, wetland edges) ---------- */
+  {
+    const bc = document.createElement('canvas'); bc.width = 16; bc.height = 128; const bg = bc.getContext('2d');
+    const gr = bg.createLinearGradient(0, 0, 16, 0); gr.addColorStop(0, '#5f7f2a'); gr.addColorStop(.5, '#a6bd52'); gr.addColorStop(1, '#5a7426'); bg.fillStyle = gr; bg.fillRect(0, 0, 16, 128);
+    bg.fillStyle = '#3e5418'; bg.fillRect(0, 0, 16, 5); bg.fillStyle = '#c9d48a'; bg.fillRect(0, 5, 16, 2);
+    const btex = new THREE.CanvasTexture(bc); btex.wrapS = btex.wrapT = THREE.RepeatWrapping; btex.colorSpace = THREE.SRGBColorSpace;
+    const cg = new THREE.CylinderGeometry(.055, .07, 1, 7, 1, true).translate(0, .5, 0); { const uv = cg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 9); }
+    const NBC = { h: 70, m: 45, l: 25 }[q], culms = inst(cg, new THREE.MeshStandardMaterial({ map: btex, roughness: .6 }), NBC * 14), tops = inst(clumpGeo(), new THREE.MeshStandardMaterial({ map: leaf2, alphaTest: .5, side: THREE.DoubleSide, roughness: .8, color: 0xd6e6a0 }), NBC * 5);
+    W.procVeg.splice(W.procVeg.indexOf(culms), 1); W.procVeg.splice(W.procVeg.indexOf(tops), 1); // keep bamboo when the model kit loads
+    let nc = 0, nt = 0;
+    for (let i = 0, t = 0; i < NBC && t < NBC * 40; t++) {
+      const p = landPoint(.8, 12, .6); if (!p) continue; const [x, z, h] = p, b = biome(x, z); if (!((b === 0 && forest(x, z) > .45) || b === 3)) continue; i++;
+      const n = 8 + (Math.random() * 7 | 0);
+      for (let k = 0; k < n; k++) {
+        const a = Math.random() * 6.28, rr = Math.random() * .9, cx = x + Math.cos(a) * rr, cz = z + Math.sin(a) * rr, H = rnd(6, 10), lean = rnd(.05, .2);
+        M4.compose(V.set(cx, h - .1, cz), Q.setFromEuler(E.set(Math.cos(a) * lean, 0, Math.sin(a) * lean)), S.set(1, H, 1)); culms.setMatrixAt(nc++, M4);
+        if (k % 3 === 0) { M4.compose(V.set(cx + Math.cos(a) * lean * H * .8, h + H * .9, cz + Math.sin(a) * lean * H * .8), Q.setFromEuler(E.set(rnd(0, 3), rnd(0, 3), rnd(0, 3))), S.set(2.2, 1.6, 2.2)); tops.setMatrixAt(nt++, M4); }
+      }
+      W.obstacles.push({ x, z, r: 1.1 }); W.canopy.push({ x, z, r: 2.5, y0: h + 3, y1: h + 10 });
+    }
+    culms.count = nc; tops.count = nt;
+  }
 
   /* ---------- biome plants: saguaro cacti (Sonoran Dunes) and acacias (Serengeti Plains) ---------- */
   {
