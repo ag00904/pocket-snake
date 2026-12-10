@@ -385,7 +385,7 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
           { const bi = biome(x, z); if (bi === 1 && pre !== 'DeadTree_' && big !== 2) continue; if (bi === 2 && big === 1 && Math.random() > .12) continue; }
           const H = rnd(hr[0], hr[1]), sc = H / sz.y, yaw = rnd(0, 6.283);
           const M = new THREE.Matrix4().multiplyMatrices(T.makeTranslation(x, h - (big === 1 ? .25 : .05), z), Rm.makeRotationY(yaw)).multiply(Sm.makeScale(sc, sc, sc)).multiply(base);
-          place.push({ x, z, M }); n++;
+          place.push({ x, z, M, y: h - (big === 1 ? .25 : .05), H }); n++;
           const fr = Math.max(sz.x, sz.z) * sc / 2;
           if (big === 1) { W.obstacles.push({ x, z, r: Math.max(.3, H * .035) }); if (!pre.startsWith('Dead')) W.canopy.push({ x, z, r: fr * .8, y0: h + H * .35, y1: h + H }); }
           if (big === 2 && H > 1) W.obstacles.push({ x, z, r: fr * .8 });
@@ -403,12 +403,34 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
           const im = new THREE.InstancedMesh(o.geometry, o.material, place.length); im.castShadow = big > 0; im.receiveShadow = true; im.count = 0; im.frustumCulled = false;
           scene.add(im); return { im, pm: o.matrixWorld.clone() };
         });
-        natures.push({ place, ims, R: big ? near : nearS });
+        // big trees also get a camera-facing impostor image for the far distance
+        let bb = null;
+        if (big === 1) {
+          const tex = impostor(r, box), bm = new THREE.MeshStandardMaterial({ map: tex, alphaTest: .45, transparent: false, roughness: 1, side: THREE.DoubleSide });
+          bm.onBeforeCompile = sh => { sh.uniforms.uCam = bbCam; sh.vertexShader = 'uniform vec3 uCam;\n' + sh.vertexShader
+            .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')
+            .replace('#include <begin_vertex>', 'vec3 ip = vec3(instanceMatrix[3]); vec3 toC = normalize(vec3(uCam.x - ip.x, 0., uCam.z - ip.z) + 1e-5); vec3 transformed = vec3(toC.z, 0., -toC.x) * position.x + vec3(0., position.y, 0.);'); };
+          const aspect = Math.max(sz.x, sz.z) / sz.y, pg = new THREE.PlaneGeometry(aspect, 1).translate(0, .5, 0);
+          bb = new THREE.InstancedMesh(pg, bm, place.length); bb.count = 0; bb.frustumCulled = false; scene.add(bb);
+        }
+        natures.push({ place, ims, R: big ? near : nearS, bb });
       }
     }
     cullT = 99;
   };
-  const tmp = new THREE.Matrix4();
+  const tmp = new THREE.Matrix4(), bbCam = { value: new THREE.Vector3() };
+  // render a tree model once into a transparent image, seen from the side, for use far away
+  function impostor(obj, box) {
+    const rt = new THREE.WebGLRenderTarget(256, 256), sc = new THREE.Scene(), sz = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+    const half = Math.max(sz.x, sz.z, sz.y) / 2, aspect = Math.max(sz.x, sz.z) / sz.y;
+    const oc = new THREE.OrthographicCamera(-sz.y * aspect / 2, sz.y * aspect / 2, sz.y / 2, -sz.y / 2, .1, half * 6);
+    oc.position.set(c.x, c.y, c.z + half * 3); oc.lookAt(c);
+    sc.add(new THREE.AmbientLight(0xffffff, 1.6), new THREE.DirectionalLight(0xffffff, 1.2));
+    const cl = obj.clone(true); cl.traverse(o => { if (o.isMesh) o.frustumCulled = false; }); sc.add(cl);
+    const prevT = R.getRenderTarget(), prevC = R.getClearColor(new THREE.Color()), prevA = R.getClearAlpha();
+    R.setRenderTarget(rt); R.setClearColor(0x000000, 0); R.clear(); R.render(sc, oc); R.setRenderTarget(prevT); R.setClearColor(prevC, prevA);
+    return rt.texture;
+  }
   // draw only instances near the player and inside a widened view cone of the camera
   W.cull = (px, pz) => {
     const v = W.view;
@@ -417,9 +439,15 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
       for (const p of n.place) { const dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz; if (d2 > R2) continue;
         if (d2 > 144) { const vx = p.x - v.x, vz = p.z - v.z, l = Math.hypot(vx, vz) || 1; if ((vx * v.fx + vz * v.fz) / l < v.c) continue; } for (const { im, pm } of n.ims) im.setMatrixAt(c, tmp.multiplyMatrices(p.M, pm)); c++; }
       for (const { im } of n.ims) { im.count = c; im.instanceMatrix.needsUpdate = true; }
+      if (n.bb) { // far trees as impostors, out to about twice the model distance
+        let b = 0; const F2 = (n.R * 2.3) ** 2;
+        for (const p of n.place) { const dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz; if (d2 <= R2 || d2 > F2) continue; const vx = p.x - v.x, vz = p.z - v.z, l = Math.hypot(vx, vz) || 1; if ((vx * v.fx + vz * v.fz) / l < v.c) continue;
+          tmp.makeScale(p.H, p.H, p.H).setPosition(p.x, p.y, p.z); n.bb.setMatrixAt(b++, tmp); }
+        n.bb.count = b; n.bb.instanceMatrix.needsUpdate = true;
+      }
     }
   };
   const upd = W.update;
-  W.update = (dt, now, px, py, pz, tod) => { upd(dt, now, px, py, pz, tod); cullT += dt; if (cullT > .25 && natures.length) { cullT = 0; W.cull(px, pz); } };
+  W.update = (dt, now, px, py, pz, tod) => { upd(dt, now, px, py, pz, tod); if (W.view) bbCam.value.set(W.view.x, 0, W.view.z); cullT += dt; if (cullT > .25 && natures.length) { cullT = 0; W.cull(px, pz); } };
   return W;
 }
