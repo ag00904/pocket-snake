@@ -43,13 +43,14 @@ const PORT = 8800 + Math.floor(Math.random() * 100), BUDGET = { calls: 150, tris
       const done = await page.evaluate(() => !!(window.__sim.TUT && window.__sim.TUT.done));
       log(`tutorial: ${done ? 'ok' : 'FAIL'}`); if (!done) failed = true;
     }
-    // autosave and resume
+    // save slots: save, load, export and import
     {
-      await page.evaluate(() => { const s = window.__sim; s.start('survival'); s.player.len = 7.3; s.saveRun(); s.start('life'); });
+      await page.evaluate(() => { const s = window.__sim; s.start('survival'); s.player.len = 7.3; s.saveTo('s1'); s.start('life'); });
       await page.waitForTimeout(800);
-      await page.evaluate(() => window.__sim.resumeRun()); await page.waitForTimeout(1200);
-      const r = await page.evaluate(() => ({ st: window.__sim.state, len: +window.__sim.player.len.toFixed(1) }));
-      const ok = r.st === 'play' && r.len === 7.3; log(`autosave/resume: ${ok ? 'ok' : 'FAIL ' + JSON.stringify(r)}`); if (!ok) failed = true;
+      await page.evaluate(() => window.__sim.loadSlot('s1')); await page.waitForTimeout(1200);
+      const r = await page.evaluate(() => { const s = window.__sim, sv = s.SV.get('s1'), txt = s.SV.exportAll(); s.SV.remove('s1'); const gone = !s.SV.get('s1'); s.SV.importAll(txt);
+        return { st: s.state, len: +s.player.len.toFixed(1), thumb: !!(sv && sv.thumb), roundTrip: gone && !!s.SV.get('s1') }; });
+      const ok = r.st === 'play' && r.len === 7.3 && r.roundTrip; log(`save slots: ${ok ? 'ok' : 'FAIL ' + JSON.stringify(r)}${r.thumb ? '' : ' (no thumbnail)'}`); if (!ok) failed = true;
     }
     const ids = await page.evaluate(() => window.__sim.missionIds);
     for (const id of ids) {

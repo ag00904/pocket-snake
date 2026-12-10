@@ -4,6 +4,8 @@ import { Snake } from './snake.js';
 import { Fauna } from './animals.js';
 import { eggTex } from './textures.js';
 import { store, cfg, DIFF } from './config.js';
+import * as SV from './saves.js';
+import { thumb } from './saves.js';
 import { createEffects } from './effects.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { Soundscape } from './audio.js';
@@ -120,8 +122,8 @@ function clearLife() { if (!L) return; if (L.mate) L.mate.dispose(); L.babies.fo
 function reset() {
   clearLife(); clearMission(); if (player) player.dispose();
   const life = mode === 'life';
-  SP = speciesById(mode === 'mission' && curDef && curDef.species ? curDef.species : prof.species); $('abilB').textContent = { constrict: 'SQUEEZE', rattle: 'RATTLE', hood: 'HOOD', burst: 'BURST', ambush: 'AMBUSH' }[SP.ability.id];
-  player = new Snake(scene, { pal: prof.skin && prof.skin !== 'python' ? prof.skin : SP.pal, girth: SP.girth, hood: !!SP.hood, rattle: SP.id === 'rattler', head: SP.id, len: mode === 'mission' ? curDef.len : life ? 9 : 2.5 }); player.kind = 'player';
+  SP = speciesById(mode === 'mission' && curDef && curDef.species ? curDef.species : loadOv ? loadOv.species : prof.species); $('abilB').textContent = { constrict: 'SQUEEZE', rattle: 'RATTLE', hood: 'HOOD', burst: 'BURST', ambush: 'AMBUSH' }[SP.ability.id];
+  player = new Snake(scene, { pal: (loadOv ? loadOv.skin : prof.skin) && (loadOv ? loadOv.skin : prof.skin) !== 'python' ? (loadOv ? loadOv.skin : prof.skin) : SP.pal, girth: SP.girth, hood: !!SP.hood, rattle: SP.id === 'rattler', head: SP.id, len: mode === 'mission' ? curDef.len : life ? 9 : 2.5 }); player.kind = 'player';
   const sp = landPoint(1.2, 10, .5, W.den, 16, 11) || [W.den.x + 12, W.den.z, 0];
   player.place(sp[0], sp[1], Math.atan2(W.den.x - sp[0], W.den.z - sp[1]));
   P = { food: 100, sta: 100, hp: 100, eaten: 0, maxLen: player.len, t: 0, rank: rankOf(player.len), strikeT: 0, cd: 0, carry: 0, inv: 0, xp: 0, coins: 0, combo: 0, lastEat: -9, heat: 58, water: 100, nextShed: player.len + 3, shed: 0, rub: 0, fresh: 0, digest: 0, sense: 0, senseCd: 0, hide: false, abilCd: 0, abilT: 0, constrict: 0, burst: 0, ambush: 0, region: -1, rT: 0 };
@@ -136,42 +138,76 @@ function reset() {
 }
 function start(m) { TUT = null; $('tut').hidden = true; mode = m; ensureAudio(); reset(); state = 'play'; showOv(null); lock(true); $('fam').hidden = mode !== 'life'; $('mis').hidden = true; if (mode === 'life') say('Find a mate', 'Follow the light beam. The pink dot on your map is ' + L.name); else say('Hatchling', 'Find something small to eat'); }
 function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.hidden = o.id !== id; }
-function togglePause() { if (state === 'play') { state = 'pause'; showOv('paused'); lock(false); } else if (state === 'pause') { state = 'play'; showOv(null); lock(true); } }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); if (state === 'play') togglePause(); } });
-addEventListener('pagehide', saveRun);
-/* ---------- autosave: an open-world run survives closing the app ---------- */
-const RUNKEY = 'run_v1';
-function saveRun() {
-  if (!(mode === 'life' || mode === 'survival') || !P || !player || !player.alive || (state !== 'play' && state !== 'pause')) return;
-  const d = { mode, at: Date.now(), x: player.x, z: player.z, yaw: player.yaw, len: player.len, tod,
-    P: { food: P.food, sta: P.sta, hp: P.hp, eaten: P.eaten, maxLen: P.maxLen, t: P.t, heat: P.heat, water: P.water, nextShed: P.nextShed, carry: P.carry } };
-  if (L) d.L = { stage: L.stage, name: L.name, fam: L.fam, t: L.t, season: L.season, raised: L.raised, eggs: L.eggs.filter(e => e.alive).length, babies: L.babies.filter(b => b.alive).map(b => b.len) };
-  store.set(RUNKEY, JSON.stringify(d));
+function togglePause() { if (state === 'play') { state = 'pause'; showOv('paused'); lock(false); $('lastSave').textContent = mode === 'mission' ? 'Missions keep your stars when you finish them.' : lastSaveTs ? 'Last saved ' + ago(lastSaveTs) : 'Not saved yet'; } else if (state === 'pause') { state = 'play'; showOv(null); lock(true); } }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { requestSave('auto', 'leave'); if (state === 'play') togglePause(); } });
+addEventListener('pagehide', () => requestSave('auto', 'leave'));
+/* ---------- save games: autosave + 6 manual slots in this browser, with thumbnails, export and import ---------- */
+let pendingSave = null, lastSaveTs = 0, loadOv = null, lastThumb = '', svMode = 'load', svFrom = 'start';
+const canSave = () => (mode === 'life' || mode === 'survival') && P && player && player.alive && (state === 'play' || state === 'pause');
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const ago = ts => { const s2 = (Date.now() - ts) / 1000; return s2 < 45 ? 'just now' : s2 < 3600 ? Math.round(s2 / 60) + ' min ago' : s2 < 86400 ? Math.round(s2 / 3600) + ' h ago' : new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+const clockOf = t => { const hh = (t * 24 + 6) % 24; return String(hh | 0).padStart(2, '0') + ':' + String((hh % 1 * 60) | 0).padStart(2, '0'); };
+const saveTitle = d => `${speciesById(d.species).name} · ${d.mode === 'life' ? 'Snake Life' : 'Survival'} · ${(+d.len).toFixed(1)} m`;
+function snapshot() {
+  const d = { v: 2, mode, species: SP.id, skin: prof.skin || 'python', at: Date.now(), x: player.x, z: player.z, yaw: player.yaw, len: player.len, tod, rain, rainTarget, region: P.region,
+    P: { food: P.food, sta: P.sta, hp: P.hp, eaten: P.eaten, maxLen: P.maxLen, t: P.t, heat: P.heat, water: P.water, nextShed: P.nextShed, shed: P.shed, carry: P.carry, digest: P.digest, fresh: P.fresh } };
+  if (L) d.L = { stage: L.stage, name: L.name, fam: L.fam, t: L.t, season: L.season, raised: L.raised, eggs: L.eggs.filter(e => e.alive).length, babies: L.babies.filter(b => b.alive).map(b => b.len), mx: L.mate.x, mz: L.mate.z };
+  return d;
 }
-const clearRun = () => store.set(RUNKEY, '');
-function savedRun() { try { const d = JSON.parse(store.get(RUNKEY, '') || 'null'); return d && Date.now() - d.at < 14 * 864e5 ? d : null; } catch (e) { return null; } }
-function resumeRun() {
-  const d = savedRun(); if (!d) return; start(d.mode);
-  player.len = d.len; player.place(d.x, d.z, d.yaw); Object.assign(P, d.P); P.rank = rankOf(player.len); tod = d.tod;
+// saves are written right after a frame is drawn, so each one carries a screenshot of that moment
+function requestSave(slot, why) {
+  if (!canSave()) return false;
+  if (slot === 'auto' && why !== 'leave' && Date.now() - lastSaveTs < 4000) return false;
+  pendingSave = { slot, why }; if (why === 'leave') doSave(); return true;
+}
+function doSave() {
+  const { slot } = pendingSave; pendingSave = null; if (!canSave()) return;
+  const d = snapshot(), th = document.hidden ? '' : thumb(R.domElement); if (th) lastThumb = th; d.thumb = th || lastThumb;
+  const ok = SV.put(slot, d); lastSaveTs = Date.now();
+  savingFlash(ok ? (slot === 'auto' ? 'Autosaved' : 'Game saved') : 'Could not save: browser storage is full'); SV.persist();
+  if (!$('saves').hidden) setTimeout(renderSaves, 60);
+}
+let savT = 0; function savingFlash(t) { const el = $('saving'); el.textContent = t; el.hidden = false; clearTimeout(savT); savT = setTimeout(() => el.hidden = true, 1800); }
+function loadSave(sv) {
+  if (!sv) return; loadOv = sv; start(sv.mode); loadOv = null;
+  player.len = sv.len; player.place(sv.x, sv.z, sv.yaw); Object.assign(P, sv.P); P.rank = rankOf(player.len); tod = sv.tod; rain = sv.rain || 0; rainTarget = sv.rainTarget || 0;
+  if (P.shed) player.cloud = 1;
   camYaw = player.yaw; camPos.set(player.x - Math.sin(camYaw) * 8, height(player.x, player.z) + 5, player.z - Math.cos(camYaw) * 8);
-  if (L && d.L) {
-    Object.assign(L, { stage: d.L.stage, name: d.L.name, fam: d.L.fam, t: d.L.t, season: d.L.season, raised: d.L.raised });
+  if (L && sv.L) {
+    Object.assign(L, { stage: sv.L.stage, name: sv.L.name, fam: sv.L.fam, t: sv.L.t, season: sv.L.season, raised: sv.L.raised });
     if (L.stage === 'home') L.mate.place(player.x - Math.sin(player.yaw) * 4, player.z - Math.cos(player.yaw) * 4, player.yaw);
     else if (L.stage !== 'mate') L.mate.place(W.den.x + 3, W.den.z, 0);
-    for (let i = 0; i < d.L.eggs; i++) { const a = i / d.L.eggs * 6.28; L.eggs.push(makeEgg(W.den.x + Math.cos(a) * .5, W.den.z + Math.sin(a) * .5)); }
-    for (const len of d.L.babies) { const b = new Snake(scene, { pal: 'baby', len, girth: .9 }); b.place(W.den.x + rnd(-3, 3), W.den.z + rnd(-3, 3), rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); }
+    else if (sv.L.mx !== undefined) { L.mate.place(sv.L.mx, sv.L.mz, 0); L.mate.wx = sv.L.mx; L.mate.wz = sv.L.mz; }
+    for (let i = 0; i < sv.L.eggs; i++) { const a = i / sv.L.eggs * 6.28; L.eggs.push(makeEgg(W.den.x + Math.cos(a) * .5, W.den.z + Math.sin(a) * .5)); }
+    for (const len of sv.L.babies) { const b = new Snake(scene, { pal: 'baby', len, girth: .9 }); b.place(W.den.x + rnd(-3, 3), W.den.z + rnd(-3, 3), rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); }
   }
-  say('Welcome back', 'Your run was restored');
+  lastSaveTs = Date.now(); say('Game loaded', saveTitle(sv));
+}
+const latestSave = () => Object.values(SV.all()).sort((a, b) => b.at - a.at)[0] || null;
+function openSaves(m, from) { svMode = m; svFrom = from; $('svT').textContent = m === 'save' ? 'Save game' : 'Load game'; renderSaves(); showOv('saves'); }
+function renderSaves() {
+  const a = SV.all(), can = canSave();
+  $('svP').textContent = svMode === 'save' ? (can ? 'Choose a slot. Saves stay in this browser on this device.' : 'You can save in Snake Life or Survival. Missions keep your stars as soon as you finish them.')
+    : 'Saves stay in this browser on this device. Export them to keep a backup or to move to another device.';
+  $('svList').innerHTML = SV.SLOTS.map(id => {
+    const d = a[id], label = id === 'auto' ? 'Autosave' : 'Slot ' + id.slice(1);
+    const info = d ? `<b>${esc(saveTitle(d))}</b><small>${esc(RANKS[rankOf(d.len)][1])} · ${esc(BIOMES[Math.max(0, d.region ?? 0)].name)} · ${clockOf(d.tod)} in game · saved ${ago(d.at)}</small>` : '<b>Empty</b><small>&nbsp;</small>';
+    const btns = svMode === 'save' ? (id === 'auto' ? '<small>Saved for you automatically</small>' : `<button class="sm" data-sv="save" data-id="${id}" ${can ? '' : 'disabled'}>${d ? 'Overwrite' : 'Save here'}</button>`)
+      : (d ? `<button class="sm" data-sv="load" data-id="${id}">Load</button><button class="sm del" data-sv="del" data-id="${id}">Delete</button>` : '');
+    return `<div class="slot"><div class="th">${d && d.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d.thumb) ? `<img alt="" src="${d.thumb}">` : ''}</div><div class="si"><span class="sl">${label}</span>${info}</div><div class="sb">${btns}</div></div>`;
+  }).join('');
+}
+{ // carry over the single autosave from the previous version of the game
+  const old = store.get('run_v1', ''); if (old && !SV.get('auto')) { try { const d = JSON.parse(old); SV.put('auto', { ...d, v: 2, species: prof.species || 'python', skin: prof.skin || 'python', region: 0 }); } catch (e) { } } if (old) store.set('run_v1', '');
 }
 function die(why) {
-  clearRun();
   state = 'over'; player.alive = false; lock(false); tone(300, 60, .8, 'sawtooth'); buzz([120, 60, 200]);
   if (mode === 'mission' && M) { M.over = true; return setTimeout(() => missionEnd(why), 1200); }
   const best = +store.get('best', '0'); if (P.maxLen > best) store.set('best', P.maxLen.toFixed(1));
   $('oT').textContent = why;
   $('oS').textContent = mode === 'life' ? `${L.raised} young raised over ${L.season} season${L.season > 1 ? 's' : ''}.` : 'You reached ' + RANKS[rankOf(P.maxLen)][1] + '.' + (P.maxLen > best ? ' New record!' : '');
   $('o1').textContent = P.eaten; $('o2').textContent = P.maxLen.toFixed(1) + ' m'; const s = P.t | 0; $('o3').textContent = (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0');
-  setTimeout(() => showOv('over'), 1300);
+  $('loadLast').hidden = !(mode !== 'mission' && latestSave()); setTimeout(() => showOv('over'), 1300);
 }
 
 /* ---------- Snake Life: the family cycle ---------- */
@@ -179,7 +215,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 function layEggs() {
   const n = 4 + (L.season > 1 ? 2 : 0);
   for (let i = 0; i < n; i++) { const a = i / n * 6.28, x = W.den.x + Math.cos(a) * .5, z = W.den.z + Math.sin(a) * .5, m = new THREE.Mesh(eggGeo, eggMat); m.scale.set(1, 1.3, 1); m.castShadow = true; m.position.set(x, W.den.y + .35, z); scene.add(m); L.eggs.push({ x, z, alive: true, kind: 'egg', m }); }
-  L.stage = 'incubate'; L.t = 100; say(L.name + ' laid ' + n + ' eggs', 'Guard the den and bring food until they hatch'); tone(400, 800, .6, 'sine', .15);
+  L.stage = 'incubate'; L.t = 100; requestSave('auto', 'milestone'); say(L.name + ' laid ' + n + ' eggs', 'Guard the den and bring food until they hatch'); tone(400, 800, .6, 'sine', .15);
 }
 function lifeUpdate(dt) {
   const m = L.mate; L.t -= dt;
@@ -204,7 +240,7 @@ function lifeUpdate(dt) {
         const alive = L.eggs.filter(e => e.alive);
         L.eggs.forEach(e => scene.remove(e.m)); L.eggs = [];
         for (const e of alive) { const b = new Snake(scene, { pal: 'baby', len: 1.2, girth: .9 }); b.place(e.x, e.z, rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); burst(e.x, W.den.y + .4, e.z, .5); }
-        if (alive.length) { L.stage = 'raise'; L.t = 150; say(alive.length + ' babies hatched!', 'Protect them from foxes and eagles'); tone(500, 1200, 1, 'sine', .16); buzz([40, 40, 40, 40, 100]); }
+        if (alive.length) { L.stage = 'raise'; L.t = 150; requestSave('auto', 'milestone'); say(alive.length + ' babies hatched!', 'Protect them from foxes and eagles'); tone(500, 1200, 1, 'sine', .16); buzz([40, 40, 40, 40, 100]); }
         else { L.stage = 'nest'; L.t = 25; say('No eggs survived', L.name + ' will lay again soon'); }
       }
     }
@@ -212,7 +248,7 @@ function lifeUpdate(dt) {
       const alive = L.babies.filter(b => b.alive);
       if (!alive.length) { L.babies.forEach(b => b.dispose()); L.babies = []; L.stage = 'nest'; L.t = 25; say('Your young were lost', L.name + ' will lay again soon'); }
       else if (L.t < 0) {
-        L.raised += alive.length; prof.legacy = (prof.legacy || []).concat([{ mate: L.name, season: L.season, young: alive.length, species: SP.name, at: Date.now() }]).slice(-40); save(); celebrate(bump('young', alive.length)); reward(40 * alive.length, 10 * alive.length, 'Young raised'); L.babies.forEach(b => b.dispose()); L.babies = []; L.season++; L.stage = 'nest'; L.t = 20;
+        requestSave('auto', 'milestone'); L.raised += alive.length; prof.legacy = (prof.legacy || []).concat([{ mate: L.name, season: L.season, young: alive.length, species: SP.name, at: Date.now() }]).slice(-40); save(); celebrate(bump('young', alive.length)); reward(40 * alive.length, 10 * alive.length, 'Young raised'); L.babies.forEach(b => b.dispose()); L.babies = []; L.season++; L.stage = 'nest'; L.t = 20;
         say(alive.length + ' young grew up', 'They slither off to start their own lives. Season ' + L.season + ' begins'); tone(330, 990, 1, 'sine', .18);
       }
     }
@@ -234,7 +270,7 @@ function lifeUpdate(dt) {
 function update(dt, now) {
   if (cfg.shake === '0') { P.hitStop = 0; camKick = 0; }
   if (P.hitStop > 0) { P.hitStop -= dt; dt *= .06; } // hit-stop: a split-second freeze on impact
-  P.t += dt; tod = (tod + dt / 300) % 1; P.saveT = (P.saveT || 0) + dt; if (P.saveT > 20) { P.saveT = 0; saveRun(); }
+  P.t += dt; tod = (tod + dt / 300) % 1; P.saveT = (P.saveT || 0) + dt; if (P.saveT > 30) { P.saveT = 0; requestSave('auto', 'timer'); }
   const r = player.radius();
   let want = 0, turn = 0, boost = keys.ShiftLeft || keys.ShiftRight || boostT;
   if (keys.KeyW || keys.ArrowUp) want = 1; if (keys.KeyA || keys.ArrowLeft) turn += 1; if (keys.KeyD || keys.ArrowRight) turn -= 1;
@@ -308,7 +344,7 @@ function update(dt, now) {
   if (TUT) tutUpdate();
   if (L) lifeUpdate(dt); else if (M) { if (missionUpdate(dt)) return; } else beacon.visible = false;
   if (player.len > P.maxLen) { P.maxLen = player.len; if (P.maxLen > stat('maxLen') + .5) celebrate(bump('maxLen', +P.maxLen.toFixed(1), true)); }
-  const nr = rankOf(player.len); if (nr > P.rank) { P.rank = nr; say('You evolved: ' + RANKS[nr][1], nr === 2 ? 'Deer are now on the menu' : nr >= 4 ? 'Foxes now fear you' : 'Bigger, faster, hungrier'); tone(330, 990, .9, 'sine', .18); buzz([40, 40, 40, 40, 120]); }
+  const nr = rankOf(player.len); if (nr > P.rank) { P.rank = nr; requestSave('auto', 'milestone'); say('You evolved: ' + RANKS[nr][1], nr === 2 ? 'Deer are now on the menu' : nr >= 4 ? 'Foxes now fear you' : 'Bigger, faster, hungrier'); tone(330, 990, .9, 'sine', .18); buzz([40, 40, 40, 40, 120]); }
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); }
   $('rank').textContent = RANKS[P.rank][1]; $('len').textContent = 'Length ' + player.len.toFixed(1) + ' m · ' + P.eaten + ' prey';
   $('bF').style.width = P.food + '%'; $('bS').style.width = P.sta + '%'; $('bH').style.width = Math.max(0, P.hp) + '%'; $('bT').style.width = P.heat + '%'; $('bT').style.background = P.heat < 35 ? '#5aa8ff' : P.heat > 78 + SP.heat ? '#ff6a3c' : '#f2c14e'; $('bW').style.width = P.water + '%';
@@ -355,7 +391,7 @@ function survival(dt, want) {
     P.mul *= .85; let near = false; for (const o of W.obstacles) if (o.r >= .8 && Math.abs(o.x - player.x) < o.r + r + 1 && Math.hypot(o.x - player.x, o.z - player.z) < o.r + r + .8) { near = true; break; }
     if (near && player.spd > .5) { P.rub += dt; if (Math.random() < dt * 3) pop('Rubbing…'); } if (P.rub > 2.5) {
       const m = player.shedCopy(); sheds.push({ m, t: 40 }); P.shed = 0; P.rub = 0; player.cloud = 0; P.nextShed = player.len + 3 + player.len * .15; P.hp = 100; P.fresh = 45;
-      toast('You shed your skin!', 'Fully healed and 12% faster for 45 s'); M && M.on('shed'); reward(25, 5); celebrate(bump('shed')); tone(400, 1200, .7, 'sine', .15); buzz([30, 30, 60]);
+      toast('You shed your skin!', 'Fully healed and 12% faster for 45 s'); M && M.on('shed'); requestSave('auto', 'milestone'); reward(25, 5); celebrate(bump('shed')); tone(400, 1200, .7, 'sine', .15); buzz([30, 30, 60]);
     }
   }
   if (P.fresh > 0) { P.fresh -= dt; P.mul *= 1.12; }
@@ -660,7 +696,7 @@ function frame() {
   const real = Math.min(skip, .1); skip = 0;
   dtS += (Math.min(real, 1 / 20) - dtS) * .25; const dt = dtS, now = clock.elapsedTime;
   const t0 = performance.now();
-  if (state === 'play') update(dt, now); render(dt, now);
+  if (state === 'play') update(dt, now); render(dt, now); if (pendingSave) doSave();
   const work = performance.now() - t0, budget = cfg.fps === '30' ? 33 : 16.7;
   if (real * 1000 > budget * 1.35) { slowT += real; fastT = 0; } else { fastT += real; slowT = Math.max(0, slowT - real * .5); }
   if (slowT > 2 && dprScale > .6) { dprScale = Math.max(.6, dprScale - .1); slowT = 0; resize(); }
@@ -686,7 +722,8 @@ function hub(t = tab) {
   const lv = levelOf(prof.xp), a = xpAt(lv), b = xpAt(lv + 1);
   $('hLv').textContent = lv; $('hXp').style.width = ((prof.xp - a) / (b - a) * 100) + '%'; $('hXpT').textContent = (prof.xp - a) + ' / ' + (b - a) + ' XP to level ' + (lv + 1);
   $('hCoins').textContent = prof.coins; $('hStars').textContent = totalStars() + '/' + ALL.length * 3;
-  { const d = savedRun(), b = $('resumeRun'); b.hidden = !d; if (d) { b.innerHTML = `Resume your run<small>${d.mode === 'life' ? 'Snake Life' : 'Survival'} · ${d.len.toFixed(1)} m · saved ${new Date(d.at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</small>`; b.onclick = resumeRun; } }
+  { const d = latestSave(), b = $('resumeRun'), n = SV.count(); b.hidden = !d; if (d) { b.innerHTML = `Continue your last game<small>${esc(saveTitle(d))} · saved ${ago(d.at)}</small>`; b.onclick = () => loadSave(latestSave()); }
+    $('loadHub').hidden = !n; $('loadHub').textContent = `Load a saved game (${n})`; }
   { const lg = prof.legacy || []; $('legacy').textContent = lg.length ? `Your legacy: ${lg.reduce((a, b) => a + b.young, 0)} young raised over ${lg.length} season${lg.length > 1 ? 's' : ''}, last with ${lg[lg.length - 1].mate}.` : ''; }
   const nm = nextMission(); const c = $('cont');
   c.innerHTML = nm ? `Continue: ${nm.title}<small>Chapter ${nm.chapter + 1} · ${CHAPTERS[nm.chapter].name} · mission ${nm.index + 1} of ${ALL.length}</small>` : 'All missions complete<small>Replay any mission for three stars</small>';
@@ -736,13 +773,24 @@ $('start').addEventListener('click', e => {
 });
 $('skipTutA').onclick = e => { e.preventDefault(); prof.tut = 1; save(); hub('tPlay'); };
 $('tutGo').onclick = () => { $('tut').hidden = true; TUT = null; state = 'start'; lock(false); showOv('start'); hub('tMis'); };
+$('saveB').onclick = () => openSaves('save', 'paused'); $('loadB').onclick = () => openSaves('load', 'paused'); $('loadHub').onclick = () => openSaves('load', 'start');
+$('loadLast').onclick = () => loadSave(latestSave());
+$('svBack').onclick = () => { showOv(svFrom); if (svFrom === 'start') hub(); };
+$('svList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-sv]'); if (!b) return; const id = b.dataset.id;
+  if (b.dataset.sv === 'save') { requestSave(id, 'manual'); }
+  if (b.dataset.sv === 'load') loadSave(SV.get(id));
+  if (b.dataset.sv === 'del') { if (b.dataset.armed) { SV.remove(id); renderSaves(); } else { b.dataset.armed = 1; b.textContent = 'Tap again to delete'; } }
+});
+$('svExport').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([SV.exportAll()], { type: 'application/json' })); a.download = 'snake-life-saves-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); savingFlash('Saves exported'); };
+$('svImport').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const n = SV.importAll(await f.text()); savingFlash(n + ' saves imported, reloading…'); setTimeout(() => location.reload(), 900); } catch (err) { savingFlash(err.message || 'That file could not be imported'); } e.target.value = ''; };
 $('bBack').onclick = () => { showOv('start'); hub('tMis'); };
 $('rNext').onclick = () => { const nx = ALL[curDef.index + 1]; nx ? brief(nx) : (showOv('start'), hub('tMis')); };
 $('rRetry').onclick = () => startMission(curDef);
 $('rBoard').onclick = () => { clearMission(); state = 'start'; showOv('start'); hub('tMis'); };
 hub('tPlay');
 $('again').onclick = () => start(mode); $('restart').onclick = () => mode === 'mission' ? startMission(curDef) : start(mode); $('resume').onclick = togglePause; $('pauseB').onclick = togglePause;
-$('menuB').onclick = $('menuB2').onclick = () => { saveRun(); clearMission(); state = 'start'; lock(false); showOv('start'); hub(); };
+$('menuB').onclick = $('menuB2').onclick = () => { requestSave('auto', 'leave'); clearMission(); state = 'start'; lock(false); showOv('start'); hub(); };
 const best = +store.get('best', '0'); if (best) $('bestT').textContent = 'Your record: ' + best + ' m (' + RANKS[rankOf(best)][1] + ')';
 { // full screen
   const fb = $('fsB'), d = document, el = d.documentElement, ic = $('fsI');
@@ -762,4 +810,4 @@ mode = 'survival'; reset(); requestAnimationFrame(frame);
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))
     .then(() => { try { if (G.nature) W.loadNature(G.nature); fauna.useModels(G); lt.textContent = 'Animals and nature models by Quaternius (CC0)'; } catch (e) { console.error(e); lt.textContent = 'Using built-in models'; } window.__models = G; });
 }
-window.__sim = { ratSnakes, startTutorial, get TUT() { return TUT; }, missionIds: ALL.map(m => m.id), R, scene, saveRun, resumeRun, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
+window.__sim = { ratSnakes, startTutorial, get TUT() { return TUT; }, missionIds: ALL.map(m => m.id), R, scene, SV, saveTo: id => requestSave(id, 'manual'), loadSlot: id => loadSave(SV.get(id)), setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
