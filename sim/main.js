@@ -142,7 +142,7 @@ function togglePause() { if (state === 'play') { state = 'pause'; showOv('paused
 document.addEventListener('visibilitychange', () => { if (document.hidden) { requestSave('auto', 'leave'); if (state === 'play') togglePause(); } });
 addEventListener('pagehide', () => requestSave('auto', 'leave'));
 /* ---------- save games: autosave + 6 manual slots in this browser, with thumbnails, export and import ---------- */
-let pendingSave = null, lastSaveTs = 0, loadOv = null, lastThumb = '', svMode = 'load', svFrom = 'start';
+let pendingSave = null, saveQ = new Set(), lastSaveTs = 0, loadOv = null, lastThumb = '', svMode = 'load', svFrom = 'start';
 const canSave = () => (mode === 'life' || mode === 'survival') && P && player && player.alive && (state === 'play' || state === 'pause');
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const ago = ts => { const s2 = (Date.now() - ts) / 1000; return s2 < 45 ? 'just now' : s2 < 3600 ? Math.round(s2 / 60) + ' min ago' : s2 < 86400 ? Math.round(s2 / 3600) + ' h ago' : new Date(ts).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
@@ -158,13 +158,13 @@ function snapshot() {
 function requestSave(slot, why) {
   if (!canSave()) return false;
   if (slot === 'auto' && why !== 'leave' && Date.now() - lastSaveTs < 4000) return false;
-  pendingSave = { slot, why }; if (why === 'leave') doSave(); return true;
+  saveQ.add(slot); pendingSave = true; if (why === 'leave') doSave(); return true; // queued: several saves in one frame never overwrite each other
 }
 function doSave() {
-  const { slot } = pendingSave; pendingSave = null; if (!canSave()) return;
+  const slots = [...saveQ]; saveQ.clear(); pendingSave = null; if (!canSave() || !slots.length) return;
   const d = snapshot(), th = document.hidden ? '' : thumb(R.domElement); if (th) lastThumb = th; d.thumb = th || lastThumb;
-  const ok = SV.put(slot, d); lastSaveTs = Date.now();
-  savingFlash(ok ? (slot === 'auto' ? 'Autosaved' : 'Game saved') : 'Could not save: browser storage is full'); SV.persist();
+  let ok = true; for (const slot of slots) ok = SV.put(slot, d) && ok; lastSaveTs = Date.now();
+  savingFlash(ok ? (slots.some(x => x !== 'auto') ? 'Game saved' : 'Autosaved') : 'Could not save: browser storage is full'); SV.persist();
   if (!$('saves').hidden) setTimeout(renderSaves, 60);
 }
 let savT = 0; function savingFlash(t) { const el = $('saving'); el.textContent = t; el.hidden = false; clearTimeout(savT); savT = setTimeout(() => el.hidden = true, 1800); }
