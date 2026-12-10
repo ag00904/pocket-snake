@@ -99,6 +99,7 @@ function drawMap() {
   const rk = rankOf(player.len);
   for (const a of fauna.list) { if (a.dead || Math.hypot(a.x - player.x, a.z - player.z) > 70) continue; dot(a.x, a.z, a.S.kind === 'pred' ? '#ff3b2f' : rk >= a.S.min ? '#ffd27a' : '#bbbbbb', a.S.kind === 'pred' ? 2.6 : 1.5); }
   mx.fillStyle = '#fff'; mx.strokeStyle = '#000'; mx.lineWidth = 1; mx.beginPath(); const dx = W.den.x - player.x, dz = W.den.z - player.z; mx.rect(dx - 3, dz - 3, 6, 6); mx.fill(); mx.stroke();
+  if (SP.id === 'cobra') for (const q of ratSnakes) if (!q.gone && dist(q, player) < 70) dot(q.x, q.z, '#ffd27a', 2);
   if (L) { if (L.mate) dot(L.mate.x, L.mate.z, '#ff7ab8', 3); for (const b of L.babies) if (b.alive) dot(b.x, b.z, '#9fe8ff', 2); }
   { // current objective, pinned to the rim when off the map
     const t = L ? (L.stage === 'mate' ? L.mate : (L.stage === 'home' || P.carry > 0 || L.fam < 35) ? W.den : null) : M ? M.target : null;
@@ -122,7 +123,7 @@ function reset() {
   P = { food: 100, sta: 100, hp: 100, eaten: 0, maxLen: player.len, t: 0, rank: rankOf(player.len), strikeT: 0, cd: 0, carry: 0, inv: 0, xp: 0, coins: 0, combo: 0, lastEat: -9, heat: 58, water: 100, nextShed: player.len + 3, shed: 0, rub: 0, fresh: 0, digest: 0, sense: 0, senseCd: 0, hide: false, abilCd: 0, abilT: 0, constrict: 0, burst: 0, ambush: 0, region: -1, rT: 0 };
   camOff = 0; camPitch = 0;
   camYaw = player.yaw; camPos.set(player.x - Math.sin(camYaw) * 8, height(player.x, player.z) + 5, player.z - Math.cos(camYaw) * 8);
-  fauna.spawnAll(player.x, player.z); tod = .27;
+  fauna.spawnAll(player.x, player.z); tod = .27; ratSnakes.forEach(rsSpawn);
   if (life) {
     L = { stage: 'mate', mate: null, name: NAMES[Math.random() * NAMES.length | 0], court: 0, eggs: [], babies: [], fam: 100, t: 0, season: 1, raised: 0, lost: 0 };
     const mp = landPoint(1.2, 12, .7, W.den, 110, 60) || landPoint(1.2, 12, .7);
@@ -240,7 +241,7 @@ function update(dt, now) {
     if (dd > r * 2.5) { turn = Math.max(-1, Math.min(1, d * 3.2)); want = Math.min(1, dd / 7) * Math.max(.3, Math.cos(d) * .5 + .5); } else if (tgtId === null) tgtPt = null; }
   tgtMark.visible = !!tgtPt; if (tgtPt) { tgtMark.position.set(tgtPt.x, Math.max(height(tgtPt.x, tgtPt.z), WATER) + .06, tgtPt.z); tgtMark.scale.setScalar(1 + Math.sin(P.t * 6) * .12); }
   survival(dt, want);
-  if (P.holding) want *= .2; // constricting slows you down
+  if (P.holding || P.holdSnake) want *= .2; // constricting slows you down
   if (P.hide) { if (want > .2) P.hide = false; else want = 0; }
   const swim = height(player.x, player.z) < WATER - .15; P.swim = swim;
   if (P.burst > 0 && want > 0) boost = true; else if (boost && P.sta > 2 && want > 0) P.sta -= 26 * (1 - .12 * prof.up.sta) * dt; else { boost = false; P.sta = Math.min(100, P.sta + 14 * dt * (P.heat > 78 + SP.heat ? .5 : 1)); }
@@ -283,6 +284,7 @@ function update(dt, now) {
     }
   }
   P.threat = fauna.list.find(a => a.S.kind === 'pred' && !a.dead && (a.st === 'hunt' || a.st === 'dive') && a.tg && a.tg.kind === 'player' && Math.hypot(a.x - player.x, a.z - player.z) < 22) || null;
+  rsUpdate(dt);
   const targets = L ? [...L.eggs, ...L.babies] : M && M.eggs ? M.eggs : [];
   fauna.update(dt, now, {
     px: player.x, pz: player.z, rank: rk, player, targets, exposed: !!P.basking && !P.hide, shedding: !!P.shed, hidden: P.hide || (SP.id === 'anaconda' && P.swim),
@@ -290,7 +292,7 @@ function update(dt, now) {
     onCall(k, a) { if (!snd) return; const dx = a.x - cam.position.x, dz = a.z - cam.position.z, l = Math.hypot(dx, dz) || 1; snd.call(k, Math.hypot(a.x - player.x, a.z - player.z), (-dx * Math.cos(camYaw) + dz * Math.sin(camYaw)) / l); },
     onTelegraph(a) { this.onCall(a.k, a); if (a.tg && a.tg.kind === 'player') { pop('Dodge or strike!'); tip('dodge', 'Watch for the red !', 'A predator is about to bite: strike it first or slither out of reach'); } },
     take(t, a) { if (cfg.offdie === '0') { say('You chased the ' + a.S.label + ' away', 'Offspring cannot die (settings)'); return; } t.alive = false; if (L) L.lost++; if (t.kind === 'egg') { scene.remove(t.m); say('A ' + a.S.label + ' stole an egg!', 'Strike predators to drive them off'); } else { t.dispose(); say('A ' + a.S.label + ' took one of your young!', 'Stay close to protect them'); } tone(400, 150, .6, 'sawtooth', .1); buzz([100, 50, 100]); },
-    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; if (P.holding) { P.holding.held = 0; P.holding.aw = 1.3; P.holding = null; pop('You dropped your prey'); } P.hp -= dmg * DIFF().dmg / SP.hp; P.hide = false; M && M.on('hurt'); hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
+    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; if (P.holdSnake) { P.holdSnake.held = 0; P.holdSnake.aw = 1.3; P.holdSnake = null; } if (P.holding) { P.holding.held = 0; P.holding.aw = 1.3; P.holding = null; pop('You dropped your prey'); } P.hp -= dmg * DIFF().dmg / SP.hp; P.hide = false; M && M.on('hurt'); hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
   });
   if (P.holding) { const a = P.holding, r2 = player.radius(); a.held -= dt; a.x = player.x + Math.sin(player.yaw) * r2 * 1.7; a.z = player.z + Math.cos(player.yaw) * r2 * 1.7; a.dir += Math.sin(P.t * 25) * .25; player.gape = 1; player.coilT = .6;
     if (a.held <= 0) { P.holding = null; a.held = 0; a.swallowNow = true; eat(a); a.swallowNow = false; } }
@@ -361,7 +363,8 @@ function survival(dt, want) {
   { let k = 0; if (P.sense > 0) for (const a of fauna.list) { if (k >= senseMarks.length) break; if (a.dead || a.S.kind !== 'prey' || dist(a, player) > 45) continue; const m = senseMarks[k++]; m.visible = true; m.position.set(a.x, (a.g.position.y || height(a.x, a.z)) + 1.2 + Math.sin(P.t * 4 + k) * .15, a.z); m.material.color.setHex(rankOf(player.len) >= a.S.min ? 0xff8a4a : 0x9a9a9a); }
     for (; k < senseMarks.length; k++) senseMarks[k].visible = false; }
   { // scent trail along the ground to the nearest prey you can eat; pit vipers also see body heat
-    let tg = null, bd = 45; if (P.sense > 0) for (const a of fauna.list) { if (a.dead || a.S.kind !== 'prey' || rankOf(player.len) < a.S.min) continue; const d = dist(a, player); if (d < bd) { bd = d; tg = a; } }
+    let tg = null, bd = 45; if (P.sense > 0 && SP.id === 'cobra') for (const q of ratSnakes) { if (q.gone) continue; const d = dist(q, player); if (d < bd) { bd = d; tg = q; } }
+    if (P.sense > 0) for (const a of fauna.list) { if (a.dead || a.S.kind !== 'prey' || rankOf(player.len) < a.S.min) continue; const d = dist(a, player); if (d < bd) { bd = d; tg = a; } }
     trail.forEach((m, i) => { m.visible = !!tg; if (!tg) return; const f = (i + 1) / (trail.length + 1), x = player.x + (tg.x - player.x) * f, z = player.z + (tg.z - player.z) * f, w = Math.sin(P.t * 5 - i * .6);
       m.position.set(x + Math.sin(i * 1.7) * .4, Math.max(height(x, z), WATER) + .25, z + Math.cos(i * 1.3) * .4); m.scale.setScalar(.6 + Math.max(0, w) * .7); m.material.opacity = .25 + Math.max(0, w) * .6; });
     $('thermal').hidden = !(P.sense > 0 && SP.sense);
@@ -417,6 +420,38 @@ function tutUpdate() {
     tone(660, 990, .25, 'sine', .12); buzz(20); TUT.step++;
     if (TUT.step >= TSTEPS.length) { TUT.done = true; prof.tut = 1; prof.coins += 30; save(); $('tutT').textContent = 'You are ready! Missions, family life and four regions await.'; $('tutN').textContent = 'Tutorial complete · +30 coins'; $('tutGo').hidden = false; say('Well hunted', 'Open the menu any time with the pause button'); return; }
     if (TSTEPS[TUT.step].enter) TSTEPS[TUT.step].enter(); tutShow();
+  }
+}
+
+/* ---------- rat snakes: the king cobra (Ophiophagus, "snake-eater") hunts other snakes ---------- */
+const ratSnakes = [];
+for (let i = 0; i < 4; i++) { const q = new Snake(scene, { pal: 'ratsnake', len: 2 + Math.random() * 1.4, girth: .72, head: 'mamba' }); q.kind = 'ratsnake'; q.aw = 0; q.held = 0; q.gone = true; q.respawn = 0; ratSnakes.push(q); }
+function rsSpawn(q) { const p = landPoint(1, 12, .8, player, 75, 22); if (!p) { q.gone = true; q.respawn = 5; return; } q.place(p[0], p[1], rnd(0, 6)); q.gone = false; q.aw = 0; q.held = 0; q.wt = null; }
+function rsUpdate(dt) {
+  const r = player.radius(), hx = player.x + Math.sin(player.yaw) * r, hz = player.z + Math.cos(player.yaw) * r;
+  const nz = P.hide ? .15 : player.coil > .5 ? .28 : player.spd < .2 ? .3 : player.spd < 1.8 ? .45 : 1;
+  for (const q of ratSnakes) {
+    if (q.gone) { q.respawn -= dt; if (q.respawn < 0) rsSpawn(q); continue; }
+    const d = dist(q, player); if (d > 140) { rsSpawn(q); continue; }
+    if (q.held > 0) continue;
+    const range = 9 * 1.6 * nz; if (d < range) q.aw = Math.min(1.3, q.aw + dt * (1.8 - d / range) * 1.3); else q.aw = Math.max(0, q.aw - dt * .3);
+    if (q.aw >= 1) q.steer(dt, q.x + (q.x - player.x) / (d || 1) * 10, q.z + (q.z - player.z) / (d || 1) * 10, 4.6, W.obstacles);
+    else { if (!q.wt || dist(q, q.wt) < 1.5 || Math.random() < dt * .08) q.wt = { x: q.x + rnd(-9, 9), z: q.z + rnd(-9, 9) }; q.steer(dt, q.wt.x, q.wt.z, 1.3, W.obstacles); }
+    q.mode = q.aw >= 1 ? 'slither' : 'creep';
+    // a strike can seize a rat snake, but only a king cobra eats other snakes
+    if (P.lungeOn && !P.holdSnake && Math.hypot(q.x - hx, q.z - hz) < r * 3 * (P.coiledStrike ? 1.5 : 1) + .9) {
+      if (SP.id !== 'cobra') { if (!q.warned) { q.warned = 1; say('Not on your menu', 'Only king cobras hunt other snakes'); } continue; }
+      q.held = 1.3; P.holdSnake = q; P.hitThis = true; P.hitStop = .07; camKick = 1; pop('Got it! Hold on…'); buzz([30, 30, 30, 30]);
+    }
+  }
+  if (P.holdSnake) {
+    const q = P.holdSnake; q.held -= dt; q.place(hx + Math.sin(player.yaw) * r * .8, hz + Math.cos(player.yaw) * r * .8, player.yaw + Math.PI + Math.sin(P.t * 18) * .5); player.gape = 1;
+    if (q.held <= 0) {
+      P.holdSnake = null; q.held = 0; q.gone = true; q.respawn = 45; q.mesh.visible = q.head.visible = false;
+      player.swallow(1); player.len += .9 * SP.grow; P.food = Math.min(100, P.food + 30); P.eaten++; P.digest = Math.max(P.digest, 10); P.hp = Math.min(100, P.hp + 8);
+      burst(q.x, height(q.x, q.z) + .4, q.z, 1.2); tone(420, 160, .3, 'square', .08); buzz([40, 30, 60]); reward(10, 3); pop('Snake eater!', true);
+      M && M.on('eat', 'ratsnake'); celebrate(bump(['eat', 'eat_ratsnake']));
+    }
   }
 }
 
@@ -513,7 +548,8 @@ function missionUpdate(dt) {
     const r = M.rings[M.ri]; M.rings.forEach((m, i) => { m.visible = i >= M.ri; m.material.emissiveIntensity = i === M.ri ? .9 + Math.sin(P.t * 6) * .3 : .25; m.rotation.z = Math.sin(P.t * 2 + i) * .05; });
     if (r) { tgt = r.position; beam = false; if (Math.hypot(player.x - r.position.x, player.z - r.position.z) < 2.7) { M.on('rings'); M.ri++; pop('Ring ' + M.ri + '/' + g.n); tone(700 + M.ri * 60, 1100 + M.ri * 60, .2, 'sine', .12); buzz(15); } }
   }
-  if (g.type === 'eat' || g.type === 'kill' || g.type === 'ambush') { let bd = 1e9; for (const a of fauna.list) if (!a.dead && (a.k === g.k || ((g.k === 'any' || g.type === 'ambush') && a.S.kind === 'prey' && rankOf(player.len) >= a.S.min))) { const d = dist(a, player); if (d < bd) { bd = d; tgt = a; } } }
+  if (g.type === 'eat' && g.k === 'ratsnake') { let bd = 1e9; for (const q of ratSnakes) if (!q.gone) { const d = dist(q, player); if (d < bd) { bd = d; tgt = q; } } }
+  else if (g.type === 'eat' || g.type === 'kill' || g.type === 'ambush') { let bd = 1e9; for (const a of fauna.list) if (!a.dead && (a.k === g.k || ((g.k === 'any' || g.type === 'ambush') && a.S.kind === 'prey' && rankOf(player.len) >= a.S.min))) { const d = dist(a, player); if (d < bd) { bd = d; tgt = a; } } }
   if (g.type === 'defend') {
     tgt = W.den; beam = dist(player, W.den) > 10; M.set('defend', Math.min(g.sec, M.t | 0));
     M.spawnT -= dt; if (M.spawnT < 0) { M.spawnT = Math.max(5, 11 - M.t / 12); const alive = M.eggs.filter(e => e.alive); if (alive.length) sendPredator(g.threats[Math.random() * g.threats.length | 0], alive[Math.random() * alive.length | 0], W.den); }
@@ -562,6 +598,7 @@ function missionEnd(fail) {
 function render(dt, now) {
   const r = player.radius();
   player.render(now, player.alive ? null : V.set(.45, .4, .38));
+  for (const q of ratSnakes) { const show = !q.gone && Math.hypot(q.x - player.x, q.z - player.z) < 60; q.mesh.visible = q.head.visible = show; if (show) q.render(now); }
   if (L) { if (L.mate) L.mate.render(now); for (const b of L.babies) if (b.alive) b.render(now); }
   for (const p of PT) if (p.l > 0) { p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.l -= dt * 1.3; p.m.scale.setScalar(Math.max(p.l, .01)); if (p.l <= 0) p.m.visible = false; }
   if (drag.id === null && P && P.t - drag.t > 1.5 && player.spd > .5) { camOff *= 1 - Math.min(1, dt * 1.2); camPitch *= 1 - Math.min(1, dt * 1.2); }
@@ -725,4 +762,4 @@ mode = 'survival'; reset(); requestAnimationFrame(frame);
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))
     .then(() => { try { if (G.nature) W.loadNature(G.nature); fauna.useModels(G); lt.textContent = 'Animals and nature models by Quaternius (CC0)'; } catch (e) { console.error(e); lt.textContent = 'Using built-in models'; } window.__models = G; });
 }
-window.__sim = { startTutorial, get TUT() { return TUT; }, missionIds: ALL.map(m => m.id), R, scene, saveRun, resumeRun, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
+window.__sim = { ratSnakes, startTutorial, get TUT() { return TUT; }, missionIds: ALL.map(m => m.id), R, scene, saveRun, resumeRun, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };

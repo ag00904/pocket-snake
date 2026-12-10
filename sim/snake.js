@@ -16,6 +16,7 @@ export const PALS = {
   cobra: { base: [78, 72, 42], mid: [200, 188, 128], dark: [40, 36, 22], edge: [24, 22, 14], belly: [222, 208, 150], bands: 9 },
   blackmamba: { base: [104, 106, 96], mid: [120, 122, 110], dark: [80, 82, 74], edge: [64, 66, 60], belly: [196, 196, 170] },
   anaconda: { base: [92, 104, 52], mid: [112, 120, 62], dark: [26, 26, 16], edge: [14, 14, 10], belly: [204, 196, 120] },
+  ratsnake: { base: [138, 118, 66], mid: [168, 148, 88], dark: [58, 48, 28], edge: [34, 28, 18], belly: [232, 216, 160] },
   golden: { base: [222, 170, 50], mid: [250, 210, 90], dark: [150, 96, 20], edge: [90, 56, 10], belly: [250, 236, 170] },
 };
 const skins = {};
