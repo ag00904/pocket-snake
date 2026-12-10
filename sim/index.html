@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Serpent: Snake Simulator</title>
+<title>Snake Life</title>
 <meta name="theme-color" content="#1d2a1a">
 <link rel="icon" href="../icon.svg" type="image/svg+xml">
+<link rel="manifest" href="../manifest.json">
 <link rel="apple-touch-icon" href="../icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -78,6 +79,9 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 #mis[hidden]{display:none}
 .stats .bar,.stats .bl{transition:opacity .6s}.stats.calm .bar,.stats.calm .bl{opacity:.22}
 #perf{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font:600 11px ui-monospace,monospace;background:#000a;color:#9f9;padding:3px 8px;border-radius:6px;white-space:nowrap}#perf[hidden]{display:none}
+#tut{position:absolute;left:50%;transform:translateX(-50%);bottom:max(150px,calc(env(safe-area-inset-bottom) + 150px));width:min(460px,88vw);background:#0f170fee;border:1px solid #f2d38a88;border-radius:14px;padding:12px 16px;text-align:center;pointer-events:auto;box-shadow:0 10px 30px #0009}
+#tut[hidden]{display:none}#tut small{display:block;font-size:11px;opacity:.7;letter-spacing:.04em}#tut b{display:block;font:600 15px/1.35 Rubik,sans-serif;margin:3px 0}#tut .sm{margin-top:8px}
+@media(pointer:fine){#tut{bottom:40px}}
 #thermal{position:absolute;inset:0;background:radial-gradient(#0000 40%,#1a2a8a66);mix-blend-mode:multiply;pointer-events:none}#thermal[hidden]{display:none}
 #mis b{display:block;font:700 14px Cinzel,serif;color:#f2d38a;margin-bottom:4px}
 #mG .g{display:flex;justify-content:space-between;gap:8px}#mG .bar{height:6px;margin:3px 0 6px}#mG .bar i{background:linear-gradient(90deg,#c9a23b,#f2d38a)}
@@ -151,6 +155,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
  <div id="joy"><i id="knob"></i></div>
  <div id="msg"></div>
  <div id="perf" hidden></div>
+ <div id="tut" hidden><small id="tutN"></small><b id="tutT"></b><button class="sm" id="tutGo" hidden>Go to missions</button></div>
  <div id="thermal" hidden></div>
  <div id="toasts"></div><div id="pops"></div>
  <div class="act"><button id="hideB" class="s" aria-label="Hide">HIDE</button><button id="abilB" class="s" aria-label="Species ability">SKILL</button><button id="senseB" class="s" aria-label="Sense prey">SENSE</button><span></span><button id="boost" aria-label="Boost">BOOST</button><button id="strike" aria-label="Strike">STRIKE</button></div>
@@ -162,10 +167,10 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
   <div class="xpw"><div class="xpb"><i id="hXp"></i></div><small id="hXpT"></small></div>
   <div class="cur"><b id="hCoins">0</b><small>Coins</small></div><div class="cur"><b id="hStars">0</b><small>Stars</small></div>
  </div>
- <h1>Serpent</h1>
+ <h1>Snake Life</h1>
  <nav class="tabs" role="tablist"><button data-t="tPlay" aria-selected="true">Play</button><button data-t="tMis">Missions</button><button data-t="tUp">Upgrades</button><button data-t="tSkin">Snakes</button><button data-t="tAch">Awards</button></nav>
  <div class="tab" id="tPlay">
-  <button class="big b2" id="resumeRun" hidden></button><button class="big" id="cont"></button><p id="spLine" style="font-size:13px;margin:8px 0 0;opacity:.85"></p><p id="legacy" style="font-size:13px;margin:4px 0 0;color:#ffd3e7"></p>
+  <button class="big b2" id="resumeRun" hidden></button><button class="big" id="cont"></button><p id="spLine" style="font-size:13px;margin:8px 0 0;opacity:.85"></p><p id="skipTut" style="font-size:13px;margin:6px 0 0" hidden><a href="#" id="skipTutA" style="color:#f2d38a">Skip the tutorial</a></p><p id="legacy" style="font-size:13px;margin:4px 0 0;color:#ffd3e7"></p>
   <div class="modes"><button class="mode" id="goLife"><b>Snake Life</b><small>Find a mate, raise a family</small></button><button class="mode" id="goSurv"><b>Survival</b><small>Hatchling to Titanoboa</small></button></div>
   <h3>Daily challenges <small id="dReset"></small></h3><div id="daily"></div>
   <h3>Next achievement</h3><div id="nextA"></div>
@@ -182,7 +187,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
  <div class="tab" id="tSkin" hidden></div>
  <div class="tab" id="tAch" hidden></div>
  <p id="loadT" style="font-size:12.5px;margin:12px 0 0;color:#f2d38a"></p><p id="bestT" style="font-size:13px;margin:4px 0 0"></p>
- <a class="alt" href="../">Back to classic Snake</a>
+ <a class="alt" href="../classic/">Classic Snake</a>
 </div></section>
 <section class="ov" id="brief" hidden><div class="card">
  <small id="bCh" class="eyebrow"></small><h2 id="bT"></h2><p id="bB"></p>

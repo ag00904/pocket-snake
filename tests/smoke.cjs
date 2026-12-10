@@ -17,8 +17,12 @@ const PORT = 8800 + Math.floor(Math.random() * 100), BUDGET = { calls: 150, tris
     page.on('pageerror', e => errors.push('pageerror: ' + e.message));
     page.on('console', m => { if (m.type() === 'error' && !/GL Driver|GPU stall/.test(m.text())) errors.push('console: ' + m.text().slice(0, 200)); });
     // classic game
-    await page.goto(`http://localhost:${PORT}/`); await page.waitForTimeout(1500);
-    log(`classic page: ${errors.length ? 'ERRORS' : 'ok'}`);
+    await page.goto(`http://localhost:${PORT}/`); await page.waitForTimeout(1200);
+    const hasPlay = await page.evaluate(() => !!document.querySelector('a.play[href="sim/"]'));
+    log(`landing page: ${errors.length || !hasPlay ? 'ERRORS' : 'ok'}`); if (!hasPlay) failed = true;
+    await page.goto(`http://localhost:${PORT}/classic/`); await page.waitForTimeout(1500);
+    const classicOk = await page.evaluate(() => !!document.getElementById('play'));
+    log(`classic page: ${errors.length || !classicOk ? 'ERRORS' : 'ok'}`); if (!classicOk) failed = true;
     // simulator
     await page.addInitScript(() => { localStorage.setItem('sim_q', 'l'); });
     await page.goto(`http://localhost:${PORT}/sim/`);
@@ -30,6 +34,14 @@ const PORT = 8800 + Math.floor(Math.random() * 100), BUDGET = { calls: 150, tris
       const info = await page.evaluate(() => ({ calls: window.__sim.R.info.render.calls, tris: window.__sim.R.info.render.triangles }));
       log(`mode ${m}: state=${st} draws=${info.calls} tris=${info.tris}${info.calls > BUDGET.calls || info.tris > BUDGET.tris ? '  (OVER PHONE BUDGET)' : ''}`);
       if (st !== 'play') failed = true;
+    }
+    // guided first hunt
+    {
+      await page.evaluate(() => window.__sim.startTutorial()); await page.waitForTimeout(800);
+      const steps = ["s.player.place(s.player.x + 9, s.player.z, s.player.yaw)", "s.P.sense = 5", "s.P.eaten = 1", "s.player.coil = 1"];
+      for (const st of steps) { await page.evaluate(st => { const s = window.__sim; new Function('s', st)(s); }, st); await page.waitForTimeout(700); }
+      const done = await page.evaluate(() => !!(window.__sim.TUT && window.__sim.TUT.done));
+      log(`tutorial: ${done ? 'ok' : 'FAIL'}`); if (!done) failed = true;
     }
     // autosave and resume
     {

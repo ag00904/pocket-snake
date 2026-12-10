@@ -16,7 +16,7 @@ import { BIOMES, biome } from './world.js';
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem('sim_' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sim_' + k, v); } catch (e) { } } };
 const lowEnd = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
-const cfg = { fps: store.get('fps', '60'), perf: store.get('perf', /[?&]perf/.test(location.search) ? '1' : '0'), q: store.get('q', lowEnd ? 'l' : matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n'), ctrl: store.get('ctrl', 'joy'), diff: store.get('diff', 'n'), offdie: store.get('offdie', '1') };
+const cfg = { fps: store.get('fps', '60'), perf: store.get('perf', /[?&]perf/.test(location.search) ? '1' : '0'), q: store.get('q', lowEnd ? 'l' : matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n'), ctrl: store.get('ctrl', 'joy'), diff: store.get('diff', 'n'), offdie: store.get('offdie', '1'), shake: store.get('shake', matchMedia('(prefers-reduced-motion: reduce)').matches ? '0' : '1') };
 const DIFF = () => ({ e: { drain: .6, dmg: .6 }, n: { drain: 1, dmg: 1 }, h: { drain: 1.35, dmg: 1.4 } })[cfg.diff];
 let SP = SPECIES[0];
 
@@ -129,7 +129,7 @@ function reset() {
     L.mate = new Snake(scene, { pal: 'mate', len: 8, girth: .95 }); L.mate.place(mp[0], mp[1], rnd(0, 6)); L.mate.kind = 'mate'; L.mate.wx = mp[0]; L.mate.wz = mp[1];
   }
 }
-function start(m) { mode = m; ensureAudio(); reset(); state = 'play'; showOv(null); lock(true); $('fam').hidden = mode !== 'life'; $('mis').hidden = true; if (mode === 'life') say('Find a mate', 'Follow the light beam. The pink dot on your map is ' + L.name); else say('Hatchling', 'Find something small to eat'); }
+function start(m) { TUT = null; $('tut').hidden = true; mode = m; ensureAudio(); reset(); state = 'play'; showOv(null); lock(true); $('fam').hidden = mode !== 'life'; $('mis').hidden = true; if (mode === 'life') say('Find a mate', 'Follow the light beam. The pink dot on your map is ' + L.name); else say('Hatchling', 'Find something small to eat'); }
 function showOv(id) { for (const o of document.querySelectorAll('.ov')) o.hidden = o.id !== id; }
 function togglePause() { if (state === 'play') { state = 'pause'; showOv('paused'); lock(false); } else if (state === 'pause') { state = 'play'; showOv(null); lock(true); } }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { saveRun(); if (state === 'play') togglePause(); } });
@@ -227,6 +227,7 @@ function lifeUpdate(dt) {
 
 /* ---------- main update ---------- */
 function update(dt, now) {
+  if (cfg.shake === '0') { P.hitStop = 0; camKick = 0; }
   if (P.hitStop > 0) { P.hitStop -= dt; dt *= .06; } // hit-stop: a split-second freeze on impact
   P.t += dt; tod = (tod + dt / 300) % 1; P.saveT = (P.saveT || 0) + dt; if (P.saveT > 20) { P.saveT = 0; saveRun(); }
   const r = player.radius();
@@ -285,9 +286,9 @@ function update(dt, now) {
   const targets = L ? [...L.eggs, ...L.babies] : M && M.eggs ? M.eggs : [];
   fauna.update(dt, now, {
     px: player.x, pz: player.z, rank: rk, player, targets, exposed: !!P.basking && !P.hide, shedding: !!P.shed, hidden: P.hide || (SP.id === 'anaconda' && P.swim),
-    noise: (P.hide || (SP.id === 'anaconda' && P.swim) ? .15 : player.coil > .5 ? .28 : player.spd < .2 ? .3 : player.spd < 1.8 ? .45 : boost ? 1.35 : 1) * (Math.sin(tod * Math.PI * 2 - Math.PI / 2) < 0 ? .75 : 1) * (P.region === 1 ? 1 : .88),
+    noise: (TUT ? .4 : 1) * (P.hide || (SP.id === 'anaconda' && P.swim) ? .15 : player.coil > .5 ? .28 : player.spd < .2 ? .3 : player.spd < 1.8 ? .45 : boost ? 1.35 : 1) * (Math.sin(tod * Math.PI * 2 - Math.PI / 2) < 0 ? .75 : 1) * (P.region === 1 ? 1 : .88),
     onCall(k, a) { if (!snd) return; const dx = a.x - cam.position.x, dz = a.z - cam.position.z, l = Math.hypot(dx, dz) || 1; snd.call(k, Math.hypot(a.x - player.x, a.z - player.z), (-dx * Math.cos(camYaw) + dz * Math.sin(camYaw)) / l); },
-    onTelegraph(a) { this.onCall(a.k, a); if (a.tg && a.tg.kind === 'player') pop('Dodge or strike!'); },
+    onTelegraph(a) { this.onCall(a.k, a); if (a.tg && a.tg.kind === 'player') { pop('Dodge or strike!'); tip('dodge', 'Watch for the red !', 'A predator is about to bite: strike it first or slither out of reach'); } },
     take(t, a) { if (cfg.offdie === '0') { say('You chased the ' + a.S.label + ' away', 'Offspring cannot die (settings)'); return; } t.alive = false; if (L) L.lost++; if (t.kind === 'egg') { scene.remove(t.m); say('A ' + a.S.label + ' stole an egg!', 'Strike predators to drive them off'); } else { t.dispose(); say('A ' + a.S.label + ' took one of your young!', 'Stay close to protect them'); } tone(400, 150, .6, 'sawtooth', .1); buzz([100, 50, 100]); },
     hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; if (P.holding) { P.holding.held = 0; P.holding.aw = 1.3; P.holding = null; pop('You dropped your prey'); } P.hp -= dmg * DIFF().dmg / SP.hp; P.hide = false; M && M.on('hurt'); hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
   });
@@ -298,6 +299,7 @@ function update(dt, now) {
   rain += (rainTarget - rain) * Math.min(1, dt * .15); W.rain = rain;
   if (snd) { P.wT = (P.wT || 0) - dt; if (P.wT < 0) { P.wT = .5; let wn = 0; for (const [ox, oz] of [[9, 0], [-9, 0], [0, 9], [0, -9], [0, 0]]) if (height(player.x + ox, player.z + oz) < .2) wn += .2; P.wNear = wn; }
     snd.update(dt, { tod, biome: Math.max(0, P.region), speed: P.hide ? 0 : player.spd, surface: P.swim ? 'water' : P.region === 1 ? 'sand' : 'grass', water: P.wNear || 0, rain, height: height(player.x, player.z) }); }
+  if (TUT) tutUpdate();
   if (L) lifeUpdate(dt); else if (M) { if (missionUpdate(dt)) return; } else beacon.visible = false;
   if (player.len > P.maxLen) { P.maxLen = player.len; if (P.maxLen > stat('maxLen') + .5) celebrate(bump('maxLen', +P.maxLen.toFixed(1), true)); }
   const nr = rankOf(player.len); if (nr > P.rank) { P.rank = nr; say('You evolved: ' + RANKS[nr][1], nr === 2 ? 'Deer are now on the menu' : nr >= 4 ? 'Foxes now fear you' : 'Bigger, faster, hungrier'); tone(330, 990, .9, 'sine', .18); buzz([40, 40, 40, 40, 120]); }
@@ -385,12 +387,37 @@ function survival(dt, want) {
   const chips = [];
   if (P.heat < 35) chips.push(['c', 'Cold: bask in the sun']); else if (P.heat > 78 + SP.heat) chips.push(['h', 'Too hot: find shade or water']);
   P.basking = sun > .15 && !shade && player.spd < .4;
+  if (P.heat < 35) tip('cold', 'You are cold', 'Snakes are cold-blooded: lie still in a sunny spot to warm up');
+  if (P.water < 30) tip('thirst', 'You are thirsty', 'Rest in shallow water at a lake or stream to drink');
+  if (sun < -.1) tip('night', 'Night has fallen', 'It is colder now, but prey find it harder to spot you');
   if (P.water < 25) chips.push(['w', 'Thirsty: drink at shallow water']);
   if (P.shed) chips.push(['s', 'Shedding: rub against a rock']);
   if (P.digest > 0) chips.push(['d', 'Digesting']); if (P.hide) chips.push(['g', 'Hidden']); if (P.fresh > 0) chips.push(['g', 'Fresh skin']);
   if (P.sense > 0) chips.push(['g', 'Sensing prey']); if (P.basking && P.heat < 70) chips.push(['h', 'Basking: eagles can spot you']);
   const html = chips.map(([c, t]) => `<span class="chip ${c}">${t}</span>`).join(''); if (html !== P.chips) { $('chips').innerHTML = html; P.chips = html; }
   $('senseB').classList.toggle('cd', P.senseCd > 0); $('abilB').classList.toggle('cd', P.abilCd > 0); $('hideB').classList.toggle('on', P.hide);
+}
+
+/* ---------- first-time help: a guided first hunt and one-time tips ---------- */
+let TUT = null;
+const touchUI = matchMedia('(pointer:coarse)').matches;
+function tip(key, title, text) { prof.tips = prof.tips || {}; if (prof.tips[key] || TUT) return; prof.tips[key] = 1; save(); toast(title, text); }
+const TSTEPS = [
+  { t: () => touchUI ? 'Drag on the left side of the screen to slither' : 'Use W A S D or the arrow keys to slither', ok: () => Math.hypot(player.x - TUT.x, player.z - TUT.z) > 6 },
+  { t: () => (touchUI ? 'Tap SENSE' : 'Press Q') + ' to flick your tongue and smell nearby prey', ok: () => P.sense > 0,
+    enter: () => { const a = fauna.list.find(x => x.k === 'mouse'); const q = landPoint(1, 12, .7, player, 11, 8); if (a && q) { a.x = q[0]; a.z = q[1]; a.dead = false; a.aw = 0; a.held = 0; a.g.visible = true; } } },
+  { t: () => 'Follow the glowing scent trail. When you are close, ' + (touchUI ? 'tap STRIKE' : 'press Space'), ok: () => P.eaten >= 1 },
+  { t: () => 'Now stay completely still for a few seconds: you will coil up, ready to ambush', ok: () => player.coil > .7 },
+];
+function startTutorial() { start('survival'); TUT = { step: 0, x: player.x, z: player.z }; $('tut').hidden = false; tutShow(); say('Your first hunt', 'Follow the steps at the bottom of the screen'); }
+function tutShow() { const st = TSTEPS[TUT.step]; $('tutT').textContent = st.t(); $('tutN').textContent = 'Step ' + (TUT.step + 1) + ' of ' + TSTEPS.length; $('tutGo').hidden = true; }
+function tutUpdate() {
+  if (TUT.done) return; const st = TSTEPS[TUT.step];
+  if (st.ok()) {
+    tone(660, 990, .25, 'sine', .12); buzz(20); TUT.step++;
+    if (TUT.step >= TSTEPS.length) { TUT.done = true; prof.tut = 1; prof.coins += 30; save(); $('tutT').textContent = 'You are ready! Missions, family life and four regions await.'; $('tutN').textContent = 'Tutorial complete · +30 coins'; $('tutGo').hidden = false; say('Well hunted', 'Open the menu any time with the pause button'); return; }
+    if (TSTEPS[TUT.step].enter) TSTEPS[TUT.step].enter(); tutShow();
+  }
 }
 
 /* ---------- rewards and celebrations ---------- */
@@ -552,7 +579,7 @@ function render(dt, now) {
     if (f < 1) { V.set(hx + (V.x - hx) * f, 0, hz + (V.z - hz) * f); V.y = Math.max(height(V.x, V.z) + .8, hyy + ht * f); }
   }
   camPos.lerp(V, Math.min(1, dt * 5)); cam.position.copy(camPos);
-  camKick = Math.max(0, camKick - dt * 4); { const tf = 58 + Math.min(7, player.spd * .5) + camKick * 5; if (Math.abs(cam.fov - tf) > .05) { cam.fov += (tf - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); } }
+  if (cfg.shake === '0') camKick = 0; camKick = Math.max(0, camKick - dt * 4); { const tf = 58 + Math.min(7, player.spd * .5) + camKick * 5; if (Math.abs(cam.fov - tf) > .05) { cam.fov += (tf - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); } }
   if (camKick > 0) { cam.position.x += (Math.random() - .5) * camKick * .12; cam.position.y += (Math.random() - .5) * camKick * .12; }
   if (snd) { const g = state === 'play' && cfg.sound === '1' ? .9 : 0; if (snd.out.gain.value !== g) snd.out.gain.value = g; }
   { let k = 0, e = 0; for (const a of fauna.list) { if (a.dead || !a.g.visible) continue;
@@ -605,7 +632,7 @@ function frame() {
 }
 
 /* ---------- menus ---------- */
-const OPTS = [['diff', 'Difficulty', [['e', 'Relaxed'], ['n', 'Normal'], ['h', 'Harsh']]], ['offdie', 'Offspring can die', [['1', 'Yes'], ['0', 'No']]], ['ctrl', 'Controls', [['joy', 'Joystick'], ['point', 'Tap to go']]], ['sens', 'Steering', [['l', 'Smooth'], ['n', 'Normal'], ['h', 'Sharp']]], ['fps', 'Frame rate', [['60', '60 fps'], ['30', 'Battery saver']]], ['perf', 'Performance info', [['0', 'Off'], ['1', 'On']]], ['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
+const OPTS = [['shake', 'Camera shake', [['1', 'On'], ['0', 'Off']]], ['diff', 'Difficulty', [['e', 'Relaxed'], ['n', 'Normal'], ['h', 'Harsh']]], ['offdie', 'Offspring can die', [['1', 'Yes'], ['0', 'No']]], ['ctrl', 'Controls', [['joy', 'Joystick'], ['point', 'Tap to go']]], ['sens', 'Steering', [['l', 'Smooth'], ['n', 'Normal'], ['h', 'Sharp']]], ['fps', 'Frame rate', [['60', '60 fps'], ['30', 'Battery saver']]], ['perf', 'Performance info', [['0', 'Off'], ['1', 'On']]], ['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
 $('opts').innerHTML = OPTS.map(([k, l, vs]) => `<div class="row"><span>${l}</span><div class="seg">${vs.map(([v, t]) => `<button data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('') + '<p style="font-size:13px;margin:10px 0 0">Graphics changes apply after a reload.</p>';
 const sync = () => { for (const b of document.querySelectorAll('#opts button')) b.setAttribute('aria-pressed', cfg[b.dataset.k] === b.dataset.v); $('perf').hidden = cfg.perf !== '1'; }; sync();
 $('opts').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; cfg[b.dataset.k] = b.dataset.v; store.set(b.dataset.k, b.dataset.v); sync(); });
@@ -627,6 +654,8 @@ function hub(t = tab) {
   const nm = nextMission(); const c = $('cont');
   c.innerHTML = nm ? `Continue: ${nm.title}<small>Chapter ${nm.chapter + 1} · ${CHAPTERS[nm.chapter].name} · mission ${nm.index + 1} of ${ALL.length}</small>` : 'All missions complete<small>Replay any mission for three stars</small>';
   c.onclick = () => nm ? brief(nm) : hub('tMis');
+  if (!prof.tut) { c.innerHTML = 'Start here: your first hunt<small>A one-minute guided tutorial</small>'; c.onclick = startTutorial; }
+  $('skipTut').hidden = !!prof.tut;
   { const sp = speciesById(prof.species); $('spLine').innerHTML = `Playing as <b>${sp.name}</b> · skill: ${sp.ability.name} · <a href="#" id="chSp" style="color:#f2d38a">change snake</a>`; $('chSp').onclick = e => { e.preventDefault(); hub('tSkin'); }; }
   if (t === 'tPlay') {
     const dd = dailyDefs(), h = 24 - new Date().getHours();
@@ -668,6 +697,8 @@ $('start').addEventListener('click', e => {
   const sp = e.target.closest('[data-sp]'); if (sp) { prof.species = sp.dataset.sp; save(); return hub('tSkin'); }
   const c = e.target.closest('[data-claim]'); if (c) { const n = claimDaily(c.dataset.claim); if (n) { ensureAudio(); tone(660, 1320, .4, 'sine', .14); } return hub('tPlay'); }
 });
+$('skipTutA').onclick = e => { e.preventDefault(); prof.tut = 1; save(); hub('tPlay'); };
+$('tutGo').onclick = () => { $('tut').hidden = true; TUT = null; state = 'start'; lock(false); showOv('start'); hub('tMis'); };
 $('bBack').onclick = () => { showOv('start'); hub('tMis'); };
 $('rNext').onclick = () => { const nx = ALL[curDef.index + 1]; nx ? brief(nx) : (showOv('start'), hub('tMis')); };
 $('rRetry').onclick = () => startMission(curDef);
@@ -694,4 +725,4 @@ mode = 'survival'; reset(); requestAnimationFrame(frame);
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))
     .then(() => { try { if (G.nature) W.loadNature(G.nature); fauna.useModels(G); lt.textContent = 'Animals and nature models by Quaternius (CC0)'; } catch (e) { console.error(e); lt.textContent = 'Using built-in models'; } window.__models = G; });
 }
-window.__sim = { missionIds: ALL.map(m => m.id), R, scene, saveRun, resumeRun, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
+window.__sim = { startTutorial, get TUT() { return TUT; }, missionIds: ALL.map(m => m.id), R, scene, saveRun, resumeRun, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
