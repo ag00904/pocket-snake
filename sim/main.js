@@ -545,6 +545,10 @@ function render(dt, now) {
   { // pull the camera in front of tree canopies
     const hx = player.x, hz = player.z, hyy = hy + r * 2, near = W.canopy.filter(t => Math.abs(t.x - hx) < dist + 4 && Math.abs(t.z - hz) < dist + 4); let f = 1;
     for (let i = 1; i <= 10 && f === 1; i++) { const q = i / 10, px = hx + (V.x - hx) * q, pz = hz + (V.z - hz) * q, py = hyy + (V.y - hyy) * q; for (const t of near) { const dx = px - t.x, dz = pz - t.z; if (dx * dx + dz * dz < t.r * t.r && py > t.y0 - 1 && py < t.y1) { f = Math.max(.25, (i - 1) / 10); break; } } }
+    { // trunks, rocks and bamboo between the snake and the camera also pull it in
+      const ex = V.x - hx, ez = V.z - hz, L2 = ex * ex + ez * ez || 1;
+      for (const o of W.obstacles) { if (Math.abs(o.x - hx) > dist + 3 || Math.abs(o.z - hz) > dist + 3) continue; const q = Math.max(0, Math.min(1, ((o.x - hx) * ex + (o.z - hz) * ez) / L2)), px = hx + ex * q - o.x, pz = hz + ez * q - o.z; if (q > .05 && px * px + pz * pz < (o.r + .35) ** 2) f = Math.min(f, Math.max(.22, q - .08)); }
+    }
     if (f < 1) { V.set(hx + (V.x - hx) * f, 0, hz + (V.z - hz) * f); V.y = Math.max(height(V.x, V.z) + .8, hyy + ht * f); }
   }
   camPos.lerp(V, Math.min(1, dt * 5)); cam.position.copy(camPos);

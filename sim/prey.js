@@ -152,16 +152,16 @@ export function quail() {
 
 // Indian grey mongoose: the king cobra's famous enemy. Long low body, pointed face, grizzled fur, long bushy tail.
 export function mongoose() {
-  const g = new THREE.Group(), m = furMat(), top = [.46, .41, .33], bot = [.62, .57, .47], dark = plain(0x2a2420);
+  const g = new THREE.Group(), m = furMat(), top = [.28, .25, .2], bot = [.44, .4, .33], dark = plain(0x231d18), furC = plain(0x544a3e);
   const body = g.bodyG = pivot(g, 0, .17, 0);
   mesh(body, blob(.56, t => .085 * Math.pow(Math.sin(Math.PI * (t * .9 + .05)), .55) * (1 - .15 * t), top, bot, { sy: .9 }), m, 0, 0, 0);
-  const head = g.head = pivot(body, 0, .03, .27);
+  const head = g.head = pivot(body, 0, .03, .23);
   mesh(head, blob(.2, t => .062 * (1 - .85 * Math.pow(t, 1.3)), top, bot), m, 0, 0, .06);
   mesh(head, new THREE.SphereGeometry(.014, 8, 6), dark, 0, -.004, .16);
-  for (const s of [-1, 1]) { const e = mesh(head, new THREE.SphereGeometry(.028, 10, 8), m, s * .042, .042, .0); e.scale.set(1, .8, .45); }
+  for (const s of [-1, 1]) { const e = mesh(head, new THREE.SphereGeometry(.028, 10, 8), furC, s * .042, .042, .0); e.scale.set(1, .8, .45); }
   eye(head, .036, .022, .075, .011);
   const tail = g.tail = pivot(body, 0, .02, -.27);
-  mesh(tail, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -.04, -.16), new THREE.Vector3(0, -.05, -.32), new THREE.Vector3(0, -.03, -.46)]), 14, .035, 7), m);
+  mesh(tail, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -.04, -.16), new THREE.Vector3(0, -.05, -.32), new THREE.Vector3(0, -.03, -.46)]), 14, .035, 7), furC);
   mesh(tail, new THREE.SphereGeometry(.03, 8, 6), dark, 0, -.03, -.47);
   const legs = [];
   for (const [x, z] of [[-.05, .17], [.05, .17], [-.055, -.16], [.055, -.16]]) { const p = pivot(body, x, -.04, z); mesh(p, blob(.13, () => .018, bot, bot), dark, 0, -.07, 0).rotation.x = Math.PI / 2; legs.push(p); }
