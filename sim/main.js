@@ -6,6 +6,11 @@ import { eggTex } from './textures.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { Soundscape } from './audio.js';
 import { MeshoptDecoder } from './lib/meshopt_decoder.module.js';
+import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
+import { RenderPass } from './lib/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from './lib/postprocessing/OutputPass.js';
+import { ShaderPass } from './lib/postprocessing/ShaderPass.js';
 import { prof, save, levelOf, xpAt, addXP, totalStars, UPGRADES, MAXUP, upCost, buyUp, SKINS, ACH, stat, rollDaily, dailyDefs, claimDaily, bump, nextAch } from './progress.js';
 import { CHAPTERS, ALL, byId, MissionRun } from './missions.js';
 import { rockGeo, slopeAt } from './world.js';
@@ -632,7 +637,7 @@ function render(dt, now) {
   W.update(dt, now, player.x, hy, player.z, tod); W.sky.position.copy(cam.position);
   beacon.material.opacity = .18 + Math.sin(now * 3) * .08;
   mmT -= dt; if (mmT <= 0 && state !== 'start') { mmT = .15; drawMap(); }
-  R.render(scene, cam);
+  if (composer) composer.render(); else R.render(scene, cam);
 }
 let mmT = 0, camKick = 0, ripT = 0, rain = 0, rainTarget = 0, rainT = 180 + Math.random() * 200;
 const trail = [...Array(14)].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; scene.add(m); return m; });
@@ -648,7 +653,16 @@ scene.add(tgtMark);
 // Dynamic resolution: the render scale drops when frames run long and recovers when there is headroom.
 const dprMax = () => Math.min(devicePixelRatio, cfg.q === 'h' ? 2 : cfg.q === 'm' ? 1.5 : 1);
 let dprScale = 1;
-function resize() { R.setPixelRatio(dprMax() * dprScale); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }
+function resize() { R.setPixelRatio(dprMax() * dprScale); R.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); if (composer) { composer.setPixelRatio(dprMax() * dprScale); composer.setSize(innerWidth, innerHeight); } }
+// High preset only: soft bloom on bright highlights, gentle colour grade and vignette
+let composer = null;
+if (cfg.q === 'h') {
+  composer = new EffectComposer(R); composer.addPass(new RenderPass(scene, cam));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .28, .55, .88));
+  composer.addPass(new OutputPass());
+  composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);float l=dot(c.rgb,vec3(.299,.587,.114));c.rgb=mix(vec3(l),c.rgb,1.08);c.rgb=(c.rgb-.5)*1.05+.5;c.rgb*=vec3(1.02,1.,.97);float v=smoothstep(.95,.35,length(vUv-.5));c.rgb*=mix(.78,1.,v);gl_FragColor=c;}' }));
+}
 addEventListener('resize', resize); resize();
 const clock = new THREE.Clock();
 // Frame loop: smoothed timestep (no jumps from one slow frame), optional 30 fps battery saver, adaptive resolution.
