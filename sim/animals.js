@@ -223,7 +223,7 @@ export class Fauna {
     let best = null, bd = 1e9;
     for (const t of ctx.targets) { if (!t.alive) continue; const d = Math.hypot(t.x - a.x, t.z - a.z); if (d < range && d < bd) { best = t; bd = d; } }
     const pl = ctx.player, d = Math.hypot(pl.x - a.x, pl.z - a.z);
-    if (!ctx.hidden && ctx.rank <= a.S.huntRank && d < playerRange && d < bd) best = { get x() { return pl.x; }, get z() { return pl.z; }, alive: true, kind: 'player' };
+    if (!ctx.hidden && (ctx.rank - (ctx.shedding ? 1 : 0) <= a.S.huntRank || (air && ctx.exposed && ctx.rank <= 3)) && d < playerRange && d < bd) best = { get x() { return pl.x; }, get z() { return pl.z; }, alive: true, kind: 'player' };
     return best;
   }
   walk(a, sp, dt, shore = false) {

@@ -1,6 +1,14 @@
 // Mission campaign: 4 chapters × 4 missions. Each goal is something a snake can do in the world.
 // Stars: 1 for finishing, 1 for beating the par time (or saving most eggs), 1 for taking no damage (or saving every egg).
 export const CHAPTERS = [
+  { name: 'King of the Ghats', blurb: 'A season in the life of a King Cobra in the monsoon forests of India.', species: 'cobra', missions: [
+    { id: 'k1', title: 'Morning Sun', brief: 'Dawn in the Western Ghats. You are cold and sluggish. Bask in a sunny clearing until you warm up, then catch your first meal.', species: 'cobra', len: 5, tod: .23, heat: 22, goals: [{ type: 'heat', n: 45, label: 'Warm up in the sun' }, { type: 'eat', k: 'any', n: 1, label: 'Catch a meal' }], par: 150, xp: 60, coins: 60 },
+    { id: 'k2', title: 'Waterhole Ambush', brief: 'Frogs gather at the water. Lie still until you coil, let them come close, then strike from the coil.', species: 'cobra', len: 6, startAt: 'lake', spawnPrey: [['frog', 4]], goals: [{ type: 'ambush', n: 2, label: 'Catch prey from a coiled ambush' }], par: 180, xp: 90, coins: 80 },
+    { id: 'k3', title: 'Hood Up', brief: 'Foxes are prowling. A king cobra does not run: rear up, spread your hood, and drive them off.', species: 'cobra', len: 8, spawn: [['fox', 2]], goals: [{ type: 'ability', n: 2, label: 'Spread your hood at predators' }, { type: 'kill', k: 'fox', n: 1, label: 'Drive a fox off for good' }], par: 180, xp: 110, coins: 100 },
+    { id: 'k4', title: 'Shed in Safety', brief: 'Your eyes are clouding over: time to shed. Find a rock and rub against it, while an eagle circles above.', species: 'cobra', len: 9, shed: true, eagles: true, goals: [{ type: 'shed', n: 1, label: 'Rub against a rock to shed' }], par: 120, xp: 120, coins: 110 },
+    { id: 'k5', title: 'Monsoon Night', brief: 'The monsoon breaks after dark. Keep warm, keep fed, and survive until dawn.', species: 'cobra', len: 9, tod: .76, rain: true, goals: [{ type: 'survive', label: 'Survive the night' }, { type: 'eat', k: 'frog', n: 2, label: 'Catch frogs in the rain' }], xp: 150, coins: 140 },
+    { id: 'k6', title: 'Guardian', brief: 'King cobras are the only snakes that build nests. Guard yours from foxes and an eagle until the eggs are safe.', species: 'cobra', len: 11, goals: [{ type: 'defend', sec: 75, eggs: 5, threats: ['fox', 'eagle'], label: 'Hold out' }], xp: 200, coins: 200 },
+  ] },
   { name: 'Hatchling Days', blurb: 'Learn to hunt and find your way around the valley.', missions: [
     { id: 'm1', title: 'First Hunt', brief: 'You are small and hungry. Mice scurry in the meadow grass. Catch three.', len: 2.5, goals: [{ type: 'eat', k: 'mouse', n: 3, label: 'Catch mice' }], par: 70, xp: 40, coins: 40 },
     { id: 'm2', title: 'Pond Life', brief: 'Frogs gather by the water. Slither to the shore and catch them.', len: 3, goals: [{ type: 'eat', k: 'frog', n: 3, label: 'Catch frogs' }], par: 100, xp: 50, coins: 50 },
@@ -26,7 +34,8 @@ export const CHAPTERS = [
     { id: 'm16', title: 'Titan Rising', brief: 'Feed, fight and grow until you are an Anaconda, the queen of the valley.', len: 14, goals: [{ type: 'grow', n: 24, label: 'Grow to 24 m' }], par: 420, xp: 300, coins: 300 },
   ] },
 ];
-export const ALL = CHAPTERS.flatMap((c, ci) => c.missions.map((m, i) => ({ ...m, chapter: ci, index: ci * 4 + i })));
+let gi = 0;
+export const ALL = CHAPTERS.flatMap((c, ci) => c.missions.map((m, i) => ({ ...m, chapter: ci, first: i === 0, index: gi++ })));
 export const byId = id => ALL.find(m => m.id === id);
 
 export class MissionRun {
@@ -39,7 +48,7 @@ export class MissionRun {
     for (const g of this.goals) {
       if (g.type === 'eat' && ev === 'eat' && (g.k === 'any' || g.k === k)) g.have++;
       if (g.type === 'kill' && ev === 'kill' && g.k === k) g.have++;
-      if ((g.type === 'reach' || g.type === 'rings') && ev === g.type) g.have++;
+      if (['reach', 'rings', 'ambush', 'shed', 'ability'].includes(g.type) && ev === g.type) g.have++;
     }
     if (ev === 'hurt') this.hurt = true;
   }

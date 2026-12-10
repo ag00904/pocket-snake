@@ -39,12 +39,12 @@ const PORT = 8800 + Math.floor(Math.random() * 100), BUDGET = { calls: 150, tris
       const r = await page.evaluate(() => ({ st: window.__sim.state, len: +window.__sim.player.len.toFixed(1) }));
       const ok = r.st === 'play' && r.len === 7.3; log(`autosave/resume: ${ok ? 'ok' : 'FAIL ' + JSON.stringify(r)}`); if (!ok) failed = true;
     }
-    for (let i = 1; i <= 16; i++) {
-      const id = 'm' + i;
+    const ids = await page.evaluate(() => window.__sim.missionIds);
+    for (const id of ids) {
       await page.evaluate(id => window.__sim.startMission(id), id); await page.waitForTimeout(1500);
       const ok1 = await page.evaluate(() => window.__sim.state === 'play' && !!window.__sim.M);
       // complete the goal the way the game measures it: grow -> length, defend -> elapsed time, survive -> dawn, others -> counters
-      await page.evaluate(() => { const s = window.__sim, M = s.M; for (const g of M.goals) { if (g.type === 'grow') s.player.len = g.need + .5; else if (g.type === 'defend') M.t = g.sec + 1; else if (g.type === 'survive') s.setTod(.23); else g.have = g.need; } });
+      await page.evaluate(() => { const s = window.__sim, M = s.M; for (const g of M.goals) { if (g.type === 'grow') s.player.len = g.need + .5; else if (g.type === 'defend') M.t = g.sec + 1; else if (g.type === 'survive') s.setTod(.23); else if (g.type === 'heat') s.P.heat = g.need + 2; else g.have = g.need; } });
       await page.waitForTimeout(2500);
       const res = await page.evaluate(() => ({ st: window.__sim.state, title: document.getElementById('rT').textContent, shown: !document.getElementById('mres').hidden }));
       const ok = ok1 && res.st === 'over' && res.shown && res.title === 'Mission complete';

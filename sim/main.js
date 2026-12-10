@@ -16,7 +16,8 @@ import { BIOMES, biome } from './world.js';
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem('sim_' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sim_' + k, v); } catch (e) { } } };
 const lowEnd = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
-const cfg = { fps: store.get('fps', '60'), perf: store.get('perf', /[?&]perf/.test(location.search) ? '1' : '0'), q: store.get('q', lowEnd ? 'l' : matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n'), ctrl: store.get('ctrl', 'joy') };
+const cfg = { fps: store.get('fps', '60'), perf: store.get('perf', /[?&]perf/.test(location.search) ? '1' : '0'), q: store.get('q', lowEnd ? 'l' : matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n'), ctrl: store.get('ctrl', 'joy'), diff: store.get('diff', 'n'), offdie: store.get('offdie', '1') };
+const DIFF = () => ({ e: { drain: .6, dmg: .6 }, n: { drain: 1, dmg: 1 }, h: { drain: 1.35, dmg: 1.4 } })[cfg.diff];
 let SP = SPECIES[0];
 
 const cv = $('gl');
@@ -114,7 +115,7 @@ function clearLife() { if (!L) return; if (L.mate) L.mate.dispose(); L.babies.fo
 function reset() {
   clearLife(); clearMission(); if (player) player.dispose();
   const life = mode === 'life';
-  SP = speciesById(prof.species); $('abilB').textContent = { constrict: 'SQUEEZE', rattle: 'RATTLE', hood: 'HOOD', burst: 'BURST', ambush: 'AMBUSH' }[SP.ability.id];
+  SP = speciesById(mode === 'mission' && curDef && curDef.species ? curDef.species : prof.species); $('abilB').textContent = { constrict: 'SQUEEZE', rattle: 'RATTLE', hood: 'HOOD', burst: 'BURST', ambush: 'AMBUSH' }[SP.ability.id];
   player = new Snake(scene, { pal: prof.skin && prof.skin !== 'python' ? prof.skin : SP.pal, girth: SP.girth, hood: !!SP.hood, rattle: SP.id === 'rattler', head: SP.id, len: mode === 'mission' ? curDef.len : life ? 9 : 2.5 }); player.kind = 'player';
   const sp = landPoint(1.2, 10, .5, W.den, 16, 11) || [W.den.x + 12, W.den.z, 0];
   player.place(sp[0], sp[1], Math.atan2(W.den.x - sp[0], W.den.z - sp[1]));
@@ -206,7 +207,7 @@ function lifeUpdate(dt) {
       const alive = L.babies.filter(b => b.alive);
       if (!alive.length) { L.babies.forEach(b => b.dispose()); L.babies = []; L.stage = 'nest'; L.t = 25; say('Your young were lost', L.name + ' will lay again soon'); }
       else if (L.t < 0) {
-        L.raised += alive.length; celebrate(bump('young', alive.length)); reward(40 * alive.length, 10 * alive.length, 'Young raised'); L.babies.forEach(b => b.dispose()); L.babies = []; L.season++; L.stage = 'nest'; L.t = 20;
+        L.raised += alive.length; prof.legacy = (prof.legacy || []).concat([{ mate: L.name, season: L.season, young: alive.length, species: SP.name, at: Date.now() }]).slice(-40); save(); celebrate(bump('young', alive.length)); reward(40 * alive.length, 10 * alive.length, 'Young raised'); L.babies.forEach(b => b.dispose()); L.babies = []; L.season++; L.stage = 'nest'; L.t = 20;
         say(alive.length + ' young grew up', 'They slither off to start their own lives. Season ' + L.season + ' begins'); tone(330, 990, 1, 'sine', .18);
       }
     }
@@ -242,17 +243,17 @@ function update(dt, now) {
   if (P.hide) { if (want > .2) P.hide = false; else want = 0; }
   const swim = height(player.x, player.z) < WATER - .15; P.swim = swim;
   if (P.burst > 0 && want > 0) boost = true; else if (boost && P.sta > 2 && want > 0) P.sta -= 26 * (1 - .12 * prof.up.sta) * dt; else { boost = false; P.sta = Math.min(100, P.sta + 14 * dt * (P.heat > 78 + SP.heat ? .5 : 1)); }
-  if (strikeReq && P.cd <= 0 && P.sta > 8) { P.strikeT = .42; P.cd = .9; P.sta -= 8; P.hitThis = false; P.coiledStrike = player.coil > .5; hiss(); buzz(15); }
+  if (strikeReq && P.cd <= 0 && P.sta > 8) { P.strikeT = .42 + (P.heat < 35 ? .1 : 0); P.cd = .9; P.sta -= 8; P.hitThis = false; P.coiledStrike = player.coil > .5; hiss(); buzz(15); }
   strikeReq = false; P.cd -= dt;
   const top = (5 + Math.sqrt(player.len) * .9) * (boost ? 1.75 : 1) * (swim ? .65 * SP.swim : SP.spd) * (1 + .06 * prof.up.spd) * P.mul;
   player.yaw += turn * { l: 2.4, n: 3.3, h: 4.4 }[cfg.sens] * dt * Math.min(1, .55 + player.spd / 5);
   // strike in three beats: wind-up (head draws back into an S), lunge, recover; a coiled strike reaches further
   P.lungeOn = false;
   if (P.strikeT > 0) {
-    P.strikeT -= dt; const e = .42 - P.strikeT;
-    if (e < .12) { player.lunge = -.45 * (e / .12); player.spd *= .8; want = 0; }
-    else if (e < .28) { P.lungeOn = true; player.lunge = -.45 + 1.45 * Math.sin((e - .12) / .16 * Math.PI / 2); player.spd = Math.max(player.spd, top * (P.coiledStrike ? 3.2 : 2.6)); }
-    else player.lunge = Math.max(0, 1 - (e - .28) / .14);
+    P.strikeT -= dt; const wu = P.heat < 35 ? .1 : 0, e = .42 + wu - P.strikeT - wu * 0;
+    if (e < .12 + wu) { player.lunge = -.45 * Math.min(1, e / (.12 + wu)); player.spd *= .8; want = 0; }
+    else if (e < .28 + wu) { P.lungeOn = true; player.lunge = -.45 + 1.45 * Math.sin((e - .12 - wu) / .16 * Math.PI / 2); player.spd = Math.max(player.spd, top * (P.coiledStrike ? 3.2 : 2.6)); }
+    else player.lunge = Math.max(0, 1 - (e - .28 - wu) / .14);
     if (P.strikeT <= 0 && !P.hitThis) { P.cd += .35; pop('Missed'); }
   } else player.lunge = 0;
   player.move(dt, want * top, W.obstacles);
@@ -260,7 +261,7 @@ function update(dt, now) {
   player.coilT = !swim && P.strikeT <= 0 && (P.idle > 2.5 || P.hide) ? 1 : 0;
   player.mode = swim ? 'swim' : player.spd < 1.8 ? 'creep' : P.region === 1 ? 'sidewind' : height(player.x + Math.sin(player.yaw), player.z + Math.cos(player.yaw)) - height(player.x, player.z) > .55 ? 'climb' : 'slither';
   // survival
-  P.food -= dt * (1 + player.len * .03 + (boost ? 1.4 : 0)) * (1 - .1 * prof.up.met);
+  P.food -= dt * (1 + player.len * .03 + (boost ? 1.4 : 0)) * (1 - .1 * prof.up.met) * DIFF().drain;
   if (P.food <= 0) { P.food = 0; P.hp -= dt * 6; } else if (P.food > 40) P.hp = Math.min(100, P.hp + dt * 3);
   P.inv -= dt; if (P.hp <= 0) return die(P.food <= 0 ? 'You starved' : P.water <= 0 ? 'You died of thirst' : P.heat < 12 ? 'You froze' : P.heat > 92 + SP.heat ? 'You overheated' : 'You were killed');
   // eating and striking
@@ -270,7 +271,7 @@ function update(dt, now) {
     if (a.S.kind === 'prey') {
       if (a.y > 1.2) continue;
       if (d < r * 1.5 + a.S.size * .6 + (P.lungeOn ? r * (1.8 + .35 * prof.up.ven) * (P.ambush > 0 ? 2.2 : 1) * (P.coiledStrike ? 1.5 : 1) : 0)) {
-        if (P.lungeOn && (rk >= a.S.min || (a.k === 'deer' && P.constrict > 0 && rk >= 1))) { P.hitThis = true; P.hitStop = .07; camKick = 1; }
+        if (P.lungeOn && (rk >= a.S.min || (a.k === 'deer' && P.constrict > 0 && rk >= 1))) { P.hitThis = true; P.hitStop = .07; camKick = 1; if (P.coiledStrike) P.ambushHit = true; }
         if (rk >= a.S.min || (a.k === 'deer' && P.constrict > 0 && rk >= 1)) eat(a); else if (!a.warn) { a.warn = 1; say('Too big to swallow', 'Grow to ' + RANKS[a.S.min][1] + ' to hunt ' + a.S.label); }
       }
     } else if (P.lungeOn && d < r * 3 * (P.coiledStrike ? 1.5 : 1) + 1.2 && a.y < (a.S.air ? 3.5 : 9) && !a.hitCd) {
@@ -283,12 +284,12 @@ function update(dt, now) {
   P.threat = fauna.list.find(a => a.S.kind === 'pred' && !a.dead && (a.st === 'hunt' || a.st === 'dive') && a.tg && a.tg.kind === 'player' && Math.hypot(a.x - player.x, a.z - player.z) < 22) || null;
   const targets = L ? [...L.eggs, ...L.babies] : M && M.eggs ? M.eggs : [];
   fauna.update(dt, now, {
-    px: player.x, pz: player.z, rank: rk, player, targets, hidden: P.hide || (SP.id === 'anaconda' && P.swim),
+    px: player.x, pz: player.z, rank: rk, player, targets, exposed: !!P.basking && !P.hide, shedding: !!P.shed, hidden: P.hide || (SP.id === 'anaconda' && P.swim),
     noise: (P.hide || (SP.id === 'anaconda' && P.swim) ? .15 : player.coil > .5 ? .28 : player.spd < .2 ? .3 : player.spd < 1.8 ? .45 : boost ? 1.35 : 1) * (Math.sin(tod * Math.PI * 2 - Math.PI / 2) < 0 ? .75 : 1) * (P.region === 1 ? 1 : .88),
     onCall(k, a) { if (!snd) return; const dx = a.x - cam.position.x, dz = a.z - cam.position.z, l = Math.hypot(dx, dz) || 1; snd.call(k, Math.hypot(a.x - player.x, a.z - player.z), (-dx * Math.cos(camYaw) + dz * Math.sin(camYaw)) / l); },
     onTelegraph(a) { this.onCall(a.k, a); if (a.tg && a.tg.kind === 'player') pop('Dodge or strike!'); },
-    take(t, a) { t.alive = false; if (L) L.lost++; if (t.kind === 'egg') { scene.remove(t.m); say('A ' + a.S.label + ' stole an egg!', 'Strike predators to drive them off'); } else { t.dispose(); say('A ' + a.S.label + ' took one of your young!', 'Stay close to protect them'); } tone(400, 150, .6, 'sawtooth', .1); buzz([100, 50, 100]); },
-    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; if (P.holding) { P.holding.held = 0; P.holding.aw = 1.3; P.holding = null; pop('You dropped your prey'); } P.hp -= dmg / SP.hp; P.hide = false; M && M.on('hurt'); hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
+    take(t, a) { if (cfg.offdie === '0') { say('You chased the ' + a.S.label + ' away', 'Offspring cannot die (settings)'); return; } t.alive = false; if (L) L.lost++; if (t.kind === 'egg') { scene.remove(t.m); say('A ' + a.S.label + ' stole an egg!', 'Strike predators to drive them off'); } else { t.dispose(); say('A ' + a.S.label + ' took one of your young!', 'Stay close to protect them'); } tone(400, 150, .6, 'sawtooth', .1); buzz([100, 50, 100]); },
+    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; if (P.holding) { P.holding.held = 0; P.holding.aw = 1.3; P.holding = null; pop('You dropped your prey'); } P.hp -= dmg * DIFF().dmg / SP.hp; P.hide = false; M && M.on('hurt'); hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
   });
   if (P.holding) { const a = P.holding, r2 = player.radius(); a.held -= dt; a.x = player.x + Math.sin(player.yaw) * r2 * 1.7; a.z = player.z + Math.cos(player.yaw) * r2 * 1.7; a.dir += Math.sin(P.t * 25) * .25; player.gape = 1; player.coilT = .6;
     if (a.held <= 0) { P.holding = null; a.held = 0; a.swallowNow = true; eat(a); a.swallowNow = false; } }
@@ -317,7 +318,7 @@ function eat(a) {
   const now = P.t; P.combo = now - P.lastEat < 4 ? P.combo + 1 : 1; P.lastEat = now;
   const xp = Math.max(1, Math.round(a.S.food / 5)) + (P.combo - 1);
   reward(xp, 1); if (P.combo >= 2) pop('Combo ×' + P.combo, true);
-  M && M.on('eat', a.k); celebrate(bump(['eat', 'eat_' + a.k]));
+  M && M.on('eat', a.k); if (P.ambushHit) { M && M.on('ambush'); pop('Ambush!', true); P.ambushHit = false; } celebrate(bump(['eat', 'eat_' + a.k]));
   a.warn = 0; fauna.spawn(a, player.x, player.z);
 }
 /* ---------- real snake life: body heat, water, shedding, digestion, senses, hiding, abilities ---------- */
@@ -325,7 +326,7 @@ const senseMarks = []; for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(n
 const sheds = [];
 const inShade = () => { for (const t of W.canopy) if (Math.abs(t.x - player.x) < t.r && Math.hypot(t.x - player.x, t.z - player.z) < t.r) return true; for (const t of W.acacia || []) if (Math.hypot(t.x - player.x, t.z - player.z) < t.r) return true; return false; };
 function rattleSound() { if (cfg.sound !== '1' || !ac) return; try { const n = ac.currentTime, b = ac.createBuffer(1, ac.sampleRate * .9, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.sin(i / ac.sampleRate * 2 * Math.PI * 55) > 0 ? 1 : .15) * (1 - i / d.length); const s2 = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'bandpass'; f.frequency.value = 4200; g.gain.value = .2; s2.buffer = b; s2.connect(f).connect(g).connect(ac.destination); s2.start(n); } catch (e) { } }
-function scare(rad) { for (const a of fauna.list) if (a.S.kind === 'pred' && !a.dead && dist(a, player) < rad) { a.st = a.S.air ? 'climb' : 'flee'; a.t = 7; } }
+function scare(rad) { let n = 0; for (const a of fauna.list) if (a.S.kind === 'pred' && !a.dead && dist(a, player) < rad) { a.st = a.S.air ? 'climb' : 'flee'; a.t = 7; a.wind = 0; n++; } return n; }
 function survival(dt, want) {
   const r = player.radius(), b = biome(player.x, player.z), B = BIOMES[b], sun = Math.sin(tod * Math.PI * 2 - Math.PI / 2), shade = sun > 0 && inShade();
   // region announcements
@@ -337,7 +338,7 @@ function survival(dt, want) {
   P.mul = 1;
   if (P.heat < 35) P.mul *= .6 + .4 * Math.max(0, P.heat / 35); if (P.heat < 12) P.hp -= 2 * dt; if (P.heat > 92 + SP.heat) P.hp -= 3 * dt;
   // water
-  P.water -= dt * (.32 + (b === 1 && sun > 0 ? .3 : 0) + (P.heat > 70 ? .15 : 0));
+  P.water -= DIFF().drain * dt * (.32 + (b === 1 && sun > 0 ? .3 : 0) + (P.heat > 70 ? .15 : 0));
   if (height(player.x, player.z) < .25 && player.spd < 3) { if (P.water < 99 && Math.random() < dt * 2) pop('Drinking'); P.water = Math.min(100, P.water + 22 * dt); }
   if (P.water <= 0) { P.water = 0; P.hp -= 2.5 * dt; }
   // shedding: as you grow your skin clouds over; rub against a rock to slough it off
@@ -346,7 +347,7 @@ function survival(dt, want) {
     P.mul *= .85; let near = false; for (const o of W.obstacles) if (o.r >= .8 && Math.abs(o.x - player.x) < o.r + r + 1 && Math.hypot(o.x - player.x, o.z - player.z) < o.r + r + .8) { near = true; break; }
     if (near && player.spd > .5) { P.rub += dt; if (Math.random() < dt * 3) pop('Rubbing…'); } if (P.rub > 2.5) {
       const m = player.shedCopy(); sheds.push({ m, t: 40 }); P.shed = 0; P.rub = 0; player.cloud = 0; P.nextShed = player.len + 3 + player.len * .15; P.hp = 100; P.fresh = 45;
-      toast('You shed your skin!', 'Fully healed and 12% faster for 45 s'); reward(25, 5); celebrate(bump('shed')); tone(400, 1200, .7, 'sine', .15); buzz([30, 30, 60]);
+      toast('You shed your skin!', 'Fully healed and 12% faster for 45 s'); M && M.on('shed'); reward(25, 5); celebrate(bump('shed')); tone(400, 1200, .7, 'sine', .15); buzz([30, 30, 60]);
     }
   }
   if (P.fresh > 0) { P.fresh -= dt; P.mul *= 1.12; }
@@ -370,8 +371,8 @@ function survival(dt, want) {
   if (abilReq && P.abilCd <= 0) {
     const ab = SP.ability; P.abilCd = ab.cd; P.abilT = 2.5;
     if (ab.id === 'constrict') { P.constrict = 3.5; pop('Ready to constrict'); }
-    if (ab.id === 'rattle') { scare(14); rattleSound(); pop('Rattle!'); }
-    if (ab.id === 'hood') { scare(18); hiss(); pop('Hood display!'); }
+    if (ab.id === 'rattle') { if (scare(14)) M && M.on('ability'); rattleSound(); pop('Rattle!'); }
+    if (ab.id === 'hood') { if (scare(18)) M && M.on('ability'); hiss(); pop('Hood display!'); }
     if (ab.id === 'burst') { P.burst = 4; pop('Burst!'); }
     if (ab.id === 'ambush') { P.ambush = 5; pop(P.swim ? 'Ambush ready' : 'Ambush ready: best from water'); }
     buzz(25);
@@ -383,10 +384,11 @@ function survival(dt, want) {
   // status chips and button states
   const chips = [];
   if (P.heat < 35) chips.push(['c', 'Cold: bask in the sun']); else if (P.heat > 78 + SP.heat) chips.push(['h', 'Too hot: find shade or water']);
+  P.basking = sun > .15 && !shade && player.spd < .4;
   if (P.water < 25) chips.push(['w', 'Thirsty: drink at shallow water']);
   if (P.shed) chips.push(['s', 'Shedding: rub against a rock']);
   if (P.digest > 0) chips.push(['d', 'Digesting']); if (P.hide) chips.push(['g', 'Hidden']); if (P.fresh > 0) chips.push(['g', 'Fresh skin']);
-  if (P.sense > 0) chips.push(['g', 'Sensing prey']); if (sun > .15 && !shade && player.spd < .4 && P.heat < 60) chips.push(['g', 'Basking']);
+  if (P.sense > 0) chips.push(['g', 'Sensing prey']); if (P.basking && P.heat < 70) chips.push(['h', 'Basking: eagles can spot you']);
   const html = chips.map(([c, t]) => `<span class="chip ${c}">${t}</span>`).join(''); if (html !== P.chips) { $('chips').innerHTML = html; P.chips = html; }
   $('senseB').classList.toggle('cd', P.senseCd > 0); $('abilB').classList.toggle('cd', P.abilCd > 0); $('hideB').classList.toggle('on', P.hide);
 }
@@ -457,6 +459,13 @@ function startMission(def) {
     M.eggTotal = g.eggs; M.spawnT = 4;
   }
   if (g.type === 'survive') { tod = .76; M.goals[0].need = 100; M.spawnT = 8; }
+  if (def.tod !== undefined) tod = def.tod;
+  if (def.heat !== undefined) P.heat = def.heat;
+  if (def.rain) { rainTarget = 1; rain = .8; rainT = 1e9; } else { rainTarget = 0; rain = 0; rainT = 200 + Math.random() * 200; }
+  if (def.startAt && LM[def.startAt]) { const c = LM[def.startAt], q = landPoint(.6, 6, .7, c, 11, 5) || [c.x + 6, c.z]; player.place(q[0], q[1], Math.atan2(c.x - q[0], c.z - q[1])); camYaw = player.yaw; }
+  if (def.shed) P.nextShed = player.len - .1;
+  for (const [k, n] of def.spawnPrey || []) fauna.list.filter(a => a.k === k).slice(0, n).forEach(a => { const q = landPoint(-.3, 3, 1.2, player, 20, 7); if (q) { a.x = q[0]; a.z = q[1]; a.dead = false; a.g.visible = true; a.aw = 0; a.held = 0; } });
+  M.eagleT = 10;
   for (const [k, n] of def.spawn || []) fauna.list.filter(a => a.k === k).slice(0, n).forEach((a, i) => { const p = landPoint(1, 14, .9, player, 30, 20); if (p) { a.x = p[0]; a.z = p[1]; a.dead = false; a.hp = a.S.hp; a.g.visible = true; a.st = 'roam'; a.t = 0; } });
   state = 'play'; showOv(null); lock(true); $('fam').hidden = true; $('mis').hidden = false;
   say(def.title, def.brief);
@@ -470,12 +479,14 @@ function sendPredator(k, tg, near) {
 function missionUpdate(dt) {
   const g = M.goals[0]; let tgt = null, beam = false;
   if (g.type === 'grow') M.set('grow', Math.min(g.need, +player.len.toFixed(1)));
+  for (const gg of M.goals) if (gg.type === 'heat') gg.have = Math.max(gg.have, Math.min(gg.need, P.heat | 0));
+  if (M.def.eagles) { M.eagleT -= dt; if (M.eagleT < 0) { M.eagleT = 18; sendPredator('eagle', playerTgt, player); } }
   if (g.type === 'reach') { const k = M.places[g.have]; tgt = LM[k]; beam = true; if (tgt && dist(player, tgt) < 9) { M.on('reach'); toast('Landmark found', tgt.name); reward(20, 5); tone(520, 1040, .4, 'sine', .14); } }
   if (g.type === 'rings') {
     const r = M.rings[M.ri]; M.rings.forEach((m, i) => { m.visible = i >= M.ri; m.material.emissiveIntensity = i === M.ri ? .9 + Math.sin(P.t * 6) * .3 : .25; m.rotation.z = Math.sin(P.t * 2 + i) * .05; });
     if (r) { tgt = r.position; beam = false; if (Math.hypot(player.x - r.position.x, player.z - r.position.z) < 2.7) { M.on('rings'); M.ri++; pop('Ring ' + M.ri + '/' + g.n); tone(700 + M.ri * 60, 1100 + M.ri * 60, .2, 'sine', .12); buzz(15); } }
   }
-  if (g.type === 'eat' || g.type === 'kill') { let bd = 1e9; for (const a of fauna.list) if (!a.dead && (a.k === g.k || (g.k === 'any' && a.S.kind === 'prey' && rankOf(player.len) >= a.S.min))) { const d = dist(a, player); if (d < bd) { bd = d; tgt = a; } } }
+  if (g.type === 'eat' || g.type === 'kill' || g.type === 'ambush') { let bd = 1e9; for (const a of fauna.list) if (!a.dead && (a.k === g.k || ((g.k === 'any' || g.type === 'ambush') && a.S.kind === 'prey' && rankOf(player.len) >= a.S.min))) { const d = dist(a, player); if (d < bd) { bd = d; tgt = a; } } }
   if (g.type === 'defend') {
     tgt = W.den; beam = dist(player, W.den) > 10; M.set('defend', Math.min(g.sec, M.t | 0));
     M.spawnT -= dt; if (M.spawnT < 0) { M.spawnT = Math.max(5, 11 - M.t / 12); const alive = M.eggs.filter(e => e.alive); if (alive.length) sendPredator(g.threats[Math.random() * g.threats.length | 0], alive[Math.random() * alive.length | 0], W.den); }
@@ -489,7 +500,7 @@ function missionUpdate(dt) {
   beacon.visible = !!tgt && beam; if (beam && tgt) { beacon.position.set(tgt.x, (tgt.y ?? height(tgt.x, tgt.z)) + 28, tgt.z); beacon.material.color.setHex(0xffc46b); }
   // HUD
   $('mT').textContent = M.def.title;
-  const gl = M.goals.map(x => { const lab = x.type === 'reach' ? (M.places[x.have] ? 'Go to ' + LM[M.places[x.have]].name : 'All landmarks found') : x.label; const unit = x.type === 'grow' ? ' m' : x.type === 'survive' ? '%' : x.type === 'defend' ? ' s' : '';
+  const gl = M.goals.map(x => { const lab = x.type === 'reach' ? (M.places[x.have] ? 'Go to ' + LM[M.places[x.have]].name : 'All landmarks found') : x.label; const unit = x.type === 'heat' ? '°' : x.type === 'grow' ? ' m' : x.type === 'survive' ? '%' : x.type === 'defend' ? ' s' : '';
     return `<div class="g"><span>${lab}</span><span>${x.have}${unit} / ${x.need}${unit}</span></div><div class="bar"><i style="width:${Math.min(100, x.have / x.need * 100)}%"></i></div>`; }).join('');
   if (gl !== M.lastG) { $('mG').innerHTML = gl; M.lastG = gl; }
   const tl = M.def.limit ? M.def.limit - M.t : M.t, fm = s => (Math.max(0, s) / 60 | 0) + ':' + String(Math.max(0, s) % 60 | 0).padStart(2, '0');
@@ -590,14 +601,14 @@ function frame() {
 }
 
 /* ---------- menus ---------- */
-const OPTS = [['ctrl', 'Controls', [['joy', 'Joystick'], ['point', 'Tap to go']]], ['sens', 'Steering', [['l', 'Smooth'], ['n', 'Normal'], ['h', 'Sharp']]], ['fps', 'Frame rate', [['60', '60 fps'], ['30', 'Battery saver']]], ['perf', 'Performance info', [['0', 'Off'], ['1', 'On']]], ['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
+const OPTS = [['diff', 'Difficulty', [['e', 'Relaxed'], ['n', 'Normal'], ['h', 'Harsh']]], ['offdie', 'Offspring can die', [['1', 'Yes'], ['0', 'No']]], ['ctrl', 'Controls', [['joy', 'Joystick'], ['point', 'Tap to go']]], ['sens', 'Steering', [['l', 'Smooth'], ['n', 'Normal'], ['h', 'Sharp']]], ['fps', 'Frame rate', [['60', '60 fps'], ['30', 'Battery saver']]], ['perf', 'Performance info', [['0', 'Off'], ['1', 'On']]], ['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
 $('opts').innerHTML = OPTS.map(([k, l, vs]) => `<div class="row"><span>${l}</span><div class="seg">${vs.map(([v, t]) => `<button data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('') + '<p style="font-size:13px;margin:10px 0 0">Graphics changes apply after a reload.</p>';
 const sync = () => { for (const b of document.querySelectorAll('#opts button')) b.setAttribute('aria-pressed', cfg[b.dataset.k] === b.dataset.v); $('perf').hidden = cfg.perf !== '1'; }; sync();
 $('opts').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; cfg[b.dataset.k] = b.dataset.v; store.set(b.dataset.k, b.dataset.v); sync(); });
 $('goLife').onclick = () => start('life'); $('goSurv').onclick = () => start('survival');
 /* ---------- hub ---------- */
-const nextMission = () => ALL.find((m, i) => !prof.stars[m.id] && (i === 0 || prof.stars[ALL[i - 1].id])) || null;
-const unlocked = m => m.index === 0 || !!prof.stars[ALL[m.index - 1].id];
+const unlocked = m => m.first || !!prof.stars[ALL[m.index - 1].id]; // every chapter opens with a playable mission
+const nextMission = () => ALL.find(m => !prof.stars[m.id] && unlocked(m)) || null;
 const swatch = id => { const p = PALS[id]; const c = a => `rgb(${a.join(',')})`; return `linear-gradient(90deg,${c(p.dark)},${c(p.base)} 30%,${c(p.mid)} 55%,${c(p.edge)} 70%,${c(p.base)})`; };
 let tab = 'tPlay';
 function hub(t = tab) {
@@ -608,6 +619,7 @@ function hub(t = tab) {
   $('hLv').textContent = lv; $('hXp').style.width = ((prof.xp - a) / (b - a) * 100) + '%'; $('hXpT').textContent = (prof.xp - a) + ' / ' + (b - a) + ' XP to level ' + (lv + 1);
   $('hCoins').textContent = prof.coins; $('hStars').textContent = totalStars() + '/' + ALL.length * 3;
   { const d = savedRun(), b = $('resumeRun'); b.hidden = !d; if (d) { b.innerHTML = `Resume your run<small>${d.mode === 'life' ? 'Snake Life' : 'Survival'} · ${d.len.toFixed(1)} m · saved ${new Date(d.at).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</small>`; b.onclick = resumeRun; } }
+  { const lg = prof.legacy || []; $('legacy').textContent = lg.length ? `Your legacy: ${lg.reduce((a, b) => a + b.young, 0)} young raised over ${lg.length} season${lg.length > 1 ? 's' : ''}, last with ${lg[lg.length - 1].mate}.` : ''; }
   const nm = nextMission(); const c = $('cont');
   c.innerHTML = nm ? `Continue: ${nm.title}<small>Chapter ${nm.chapter + 1} · ${CHAPTERS[nm.chapter].name} · mission ${nm.index + 1} of ${ALL.length}</small>` : 'All missions complete<small>Replay any mission for three stars</small>';
   c.onclick = () => nm ? brief(nm) : hub('tMis');
@@ -618,7 +630,7 @@ function hub(t = tab) {
     $('daily').innerHTML = dd.map(d => `<div class="item ${d.claimed ? 'done' : ''}"><span>${d.text} <small>· ${d.coins} coins</small></span>${d.claimed ? '<small>Claimed</small>' : d.have >= d.n ? `<button class="sm" data-claim="${d.id}">Claim</button>` : `<small>${d.have}/${d.n}</small>`}<div class="bar"><i style="width:${d.have / d.n * 100}%"></i></div></div>`).join('');
     const na = nextAch(); $('nextA').innerHTML = na ? `<div class="item"><span><b>${na.name}</b> <small>· ${na.desc} · ${na.coins} coins</small></span><small>${Math.min(na.have, na.n)}/${na.n}</small><div class="bar"><i style="width:${Math.min(100, na.have / na.n * 100)}%"></i></div></div>` : '<p>Every achievement unlocked. Legendary.</p>';
   }
-  if (t === 'tMis') $('tMis').innerHTML = CHAPTERS.map((ch, ci) => `<div class="chap"><h3>${ci + 1}. ${ch.name} <small>${ch.missions.reduce((s, m) => s + (prof.stars[m.id] || 0), 0)}/12 ★</small></h3><p style="margin:0 0 8px;font-size:13px;opacity:.75">${ch.blurb}</p><div class="mgrid">${ch.missions.map(m0 => { const m = byId(m0.id), st = prof.stars[m.id] || 0, ok = unlocked(m);
+  if (t === 'tMis') $('tMis').innerHTML = CHAPTERS.map((ch, ci) => `<div class="chap"><h3>${ci + 1}. ${ch.name} <small>${ch.missions.reduce((s, m) => s + (prof.stars[m.id] || 0), 0)}/${ch.missions.length * 3} ★</small></h3><p style="margin:0 0 8px;font-size:13px;opacity:.75">${ch.blurb}</p><div class="mgrid">${ch.missions.map(m0 => { const m = byId(m0.id), st = prof.stars[m.id] || 0, ok = unlocked(m);
     return `<button class="mc ${nextMission() === m ? 'next' : ''}" data-m="${m.id}" ${ok ? '' : 'disabled'}><b>${m.index + 1}. ${m.title}</b><span class="st">${'★'.repeat(st)}${'☆'.repeat(3 - st)}</span><br><small>${ok ? m.goals[0].label : 'Locked: finish the previous mission'}</small></button>`; }).join('')}</div></div>`).join('');
   if (t === 'tUp') $('tUp').innerHTML = `<p style="font-size:13px;opacity:.8;margin:0 0 6px">Spend coins from missions, challenges and achievements. You have <b>${prof.coins}</b> coins.</p>` + UPGRADES.map(u => { const lv = prof.up[u.id], cost = upCost(lv);
     return `<div class="item"><span><b>${u.name}</b><br><small>${u.desc}</small></span>${lv >= MAXUP ? '<small>Maxed</small>' : `<button class="sm" data-up="${u.id}" ${prof.coins < cost ? 'disabled' : ''}>${cost} coins</button>`}<div class="pips">${[...Array(MAXUP)].map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>`; }).join('');
@@ -678,4 +690,4 @@ mode = 'survival'; reset(); requestAnimationFrame(frame);
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))
     .then(() => { try { if (G.nature) W.loadNature(G.nature); fauna.useModels(G); lt.textContent = 'Animals and nature models by Quaternius (CC0)'; } catch (e) { console.error(e); lt.textContent = 'Using built-in models'; } window.__models = G; });
 }
-window.__sim = { R, scene, saveRun, resumeRun, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
+window.__sim = { missionIds: ALL.map(m => m.id), R, scene, saveRun, resumeRun, setTod: v => { tod = v; }, get state() { return state; }, startMission: id => startMission(byId(id)), start: m => start(m), get M() { return M; }, get P() { return P; }, get L() { return L; }, get player() { return player; }, fauna, W };
