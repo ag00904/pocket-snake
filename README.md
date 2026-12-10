@@ -1,4 +1,4 @@
-# Pocket Snake 3D
+# Snake Life
 
 A 3D Snake game built for phones. Plain HTML/JS with [Three.js](https://threejs.org) (stored in the repo so the game works offline). There's no build step and no backend. It installs as a PWA and is hosted on GitHub Pages.
 

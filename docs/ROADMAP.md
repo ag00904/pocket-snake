@@ -6,6 +6,17 @@ postmortems plus a tech-stack comparison) and an audit of the current game. The 
 
 ---
 
+## Status (10 December 2026)
+
+| Phase | Status |
+|---|---|
+| 0 Foundation and performance | Done: 467 to ~120 draw calls, 1.17M to ~0.4M triangles, models 10.1 to 3.5 MB, bundled build, adaptive resolution, battery saver, autosave/resume, automated smoke test gate. Deferred: full module split of main.js |
+| 1 Snake feel | Done: slither/creep/swim/sidewind/climb, coiling, three-beat strike with hit-stop, tap-to-go controls, threat-aware camera, calm HUD |
+| 2 Living world | Done: synthesised soundscape, prey senses/alarm calls/freezing, constriction struggle, predator telegraphs, scent trail, heat vision, rain |
+| 3 Decision systems | Done: King of the Ghats chapter (6 missions), basking/shedding/cold trade-offs, difficulty and offspring settings, legacy |
+| 4 Art (batch 1) | Done: grey mongoose, king cobra bands, bamboo, terrain variation, water depth and foam, camera occlusion. Backlog: Blender-scripted rat and eagle, tree billboards, post-processing on High, sampled animal sounds |
+| 5 Launch readiness | Done: landing page, Snake Life branding, guided first hunt, one-time tips, motion setting. Waiting on owner: domain, analytics choice, real-phone playtest |
+
 ## 1. The verdict in one paragraph
 
 The idea is right. The best-reviewed animal games (WolfQuest: 97% positive on Steam) win on **believable behaviour,
