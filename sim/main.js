@@ -3,6 +3,8 @@ import { createWorld, height, landPoint, forest, WS, HALF, WATER, rnd } from './
 import { Snake } from './snake.js';
 import { Fauna } from './animals.js';
 import { eggTex } from './textures.js';
+import { store, cfg, DIFF } from './config.js';
+import { createEffects } from './effects.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
 import { Soundscape } from './audio.js';
 import { MeshoptDecoder } from './lib/meshopt_decoder.module.js';
@@ -20,10 +22,6 @@ import { SPECIES, speciesById } from './species.js';
 import { BIOMES, biome } from './world.js';
 
 const $ = id => document.getElementById(id);
-const store = { get(k, d) { try { const v = localStorage.getItem('sim_' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sim_' + k, v); } catch (e) { } } };
-const lowEnd = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
-const cfg = { fps: store.get('fps', '60'), perf: store.get('perf', /[?&]perf/.test(location.search) ? '1' : '0'), q: store.get('q', lowEnd ? 'l' : matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n'), ctrl: store.get('ctrl', 'joy'), diff: store.get('diff', 'n'), offdie: store.get('offdie', '1'), shake: store.get('shake', matchMedia('(prefers-reduced-motion: reduce)').matches ? '0' : '1') };
-const DIFF = () => ({ e: { drain: .6, dmg: .6 }, n: { drain: 1, dmg: 1 }, h: { drain: 1.35, dmg: 1.4 } })[cfg.diff];
 let SP = SPECIES[0];
 
 const cv = $('gl');
@@ -625,14 +623,7 @@ function render(dt, now) {
   if (cfg.shake === '0') camKick = 0; camKick = Math.max(0, camKick - dt * 4); { const tf = 58 + Math.min(7, player.spd * .5) + camKick * 5; if (Math.abs(cam.fov - tf) > .05) { cam.fov += (tf - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); } }
   if (camKick > 0) { cam.position.x += (Math.random() - .5) * camKick * .12; cam.position.y += (Math.random() - .5) * camKick * .12; }
   if (snd) { const g = state === 'play' && cfg.sound === '1' ? .9 : 0; if (snd.out.gain.value !== g) snd.out.gain.value = g; }
-  { let k = 0, e = 0; for (const a of fauna.list) { if (a.dead || !a.g.visible) continue;
-      if ((a.alert || a.wind > 0) && k < marks.length && Math.hypot(a.x - player.x, a.z - player.z) < 40) { const m = marks[k++]; m.visible = true; m.material.color.setHex(a.wind > 0 ? 0xff4030 : 0xffd27a); const sz = a.S.size * 1.2 + .5; m.scale.set(sz * .6, sz * .6, 1); m.position.set(a.x, a.g.position.y + a.S.size * 2.2 + .6, a.z); }
-      if (a.st === 'dive' && a.tg && e < diveRings.length) { const m = diveRings[e++]; m.visible = true; m.position.set(a.tg.x, Math.max(height(a.tg.x, a.tg.z), WATER) + .05, a.tg.z); m.scale.setScalar(1 + Math.sin(P ? P.t * 8 : 0) * .15); } }
-    for (; k < marks.length; k++) marks[k].visible = false; for (; e < diveRings.length; e++) diveRings[e].visible = false; }
-  rainMesh.visible = rain > .03; if (rainMesh.visible) { rainMesh.material.opacity = rain * .45; rainMesh.position.set(cam.position.x, cam.position.y - 12, cam.position.z);
-    for (let i = 0; i < RN; i++) { const o = i * 6; let y = rainPos[o + 1] - dt * 26; if (y < 0) y += 30; rainPos[o + 1] = y; rainPos[o + 4] = y - .7; } rainGeo.attributes.position.needsUpdate = true; }
-  ripT -= dt; if (P && P.swim && player.spd > .4 && ripT < 0) { ripT = .28; const m = ripples.find(q => q.l <= 0); if (m) { m.l = 1; m.m.position.set(player.x, WATER + .03, player.z); m.m.visible = true; } }
-  for (const q of ripples) if (q.l > 0) { q.l -= dt * .9; q.m.scale.setScalar(1 + (1 - q.l) * 4 * player.radius() * 3); q.m.material.opacity = q.l * .5; if (q.l <= 0) q.m.visible = false; }
+  fx.update(dt, { fauna, player, P, cam, rain });
   look.set(player.x + Math.sin(player.yaw) * 3, hy + r * 2 + .4, player.z + Math.cos(player.yaw) * 3); cam.lookAt(look);
   { const fx = look.x - cam.position.x, fz = look.z - cam.position.z, l = Math.hypot(fx, fz) || 1, hf = Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect); W.view = { x: cam.position.x, z: cam.position.z, fx: fx / l, fz: fz / l, c: Math.cos(Math.min(Math.PI * .95, hf + .7)) }; }
   W.update(dt, now, player.x, hy, player.z, tod); W.sky.position.copy(cam.position);
@@ -642,14 +633,8 @@ function render(dt, now) {
 }
 let mmT = 0, camKick = 0, ripT = 0, rain = 0, rainTarget = 0, rainT = 180 + Math.random() * 200;
 const trail = [...Array(14)].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; scene.add(m); return m; });
-const bangTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.fillText('!', 32, 52); return new THREE.CanvasTexture(c); })();
-const marks = [...Array(10)].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: bangTex, depthTest: false, transparent: true })); s.visible = false; s.renderOrder = 6; scene.add(s); return s; });
-const diveRings = [...Array(2)].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.9, 1.2, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: .7, depthWrite: false })); m.visible = false; scene.add(m); return m; });
-const rainGeo = new THREE.BufferGeometry(), RN = 700, rainPos = new Float32Array(RN * 6); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-for (let i = 0; i < RN; i++) { const x = (Math.random() - .5) * 60, y = Math.random() * 30, z = (Math.random() - .5) * 60; rainPos.set([x, y, z, x + .05, y - .7, z], i * 6); }
-const rainMesh = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xbfd4e6, transparent: true, opacity: 0, depthWrite: false })); rainMesh.frustumCulled = false; scene.add(rainMesh);
+const fx = createEffects(scene); // warning markers, eagle dive rings, rain and water ripples (sim/effects.js)
 const statsEl = document.querySelector('.stats');
-const ripples = [...Array(8)].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.3, .36, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; scene.add(m); return { m, l: 0 }; });
 scene.add(tgtMark);
 // Dynamic resolution: the render scale drops when frames run long and recovers when there is headroom.
 const dprMax = () => Math.min(devicePixelRatio, cfg.q === 'h' ? 2 : cfg.q === 'm' ? 1.5 : 1);
