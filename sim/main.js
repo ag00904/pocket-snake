@@ -4,6 +4,7 @@ import { Snake } from './snake.js';
 import { Fauna } from './animals.js';
 import { eggTex } from './textures.js';
 import { GLTFLoader } from './lib/GLTFLoader.js';
+import { Soundscape } from './audio.js';
 import { MeshoptDecoder } from './lib/meshopt_decoder.module.js';
 import { prof, save, levelOf, xpAt, addXP, totalStars, UPGRADES, MAXUP, upCost, buyUp, SKINS, ACH, stat, rollDaily, dailyDefs, claimDaily, bump, nextAch } from './progress.js';
 import { CHAPTERS, ALL, byId, MissionRun } from './missions.js';
@@ -71,7 +72,7 @@ $('abilB').addEventListener('pointerdown', e => { e.stopPropagation(); abilReq =
 addEventListener('keydown', e => { if (e.code === 'KeyQ') senseReq = true; if (e.code === 'KeyE') hideReq = true; if (e.code === 'KeyR') abilReq = true; });
 
 /* ---------- audio, haptics, wake lock ---------- */
-let ac = null; const ensureAudio = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { } };
+let ac = null, snd = null; const ensureAudio = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); if (!snd) snd = new Soundscape(ac); } catch (e) { } };
 function tone(f1, f2, d, type = 'triangle', vol = .14) { if (cfg.sound !== '1' || !ac) return; try { const o = ac.createOscillator(), g = ac.createGain(), n = ac.currentTime; o.type = type; o.frequency.setValueAtTime(f1, n); o.frequency.exponentialRampToValueAtTime(f2, n + d); g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(.001, n + d); o.connect(g).connect(ac.destination); o.start(n); o.stop(n + d + .02); } catch (e) { } }
 function hiss() { if (cfg.sound !== '1' || !ac) return; try { const n = ac.currentTime, b = ac.createBuffer(1, ac.sampleRate * .35, ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length); const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'highpass'; f.frequency.value = 3000; g.gain.value = .12; s.buffer = b; s.connect(f).connect(g).connect(ac.destination); s.start(n); } catch (e) { } }
 const buzz = p => { if (cfg.buzz === '1' && navigator.vibrate) try { navigator.vibrate(p); } catch (e) { } };
@@ -237,6 +238,7 @@ function update(dt, now) {
     if (dd > r * 2.5) { turn = Math.max(-1, Math.min(1, d * 3.2)); want = Math.min(1, dd / 7) * Math.max(.3, Math.cos(d) * .5 + .5); } else if (tgtId === null) tgtPt = null; }
   tgtMark.visible = !!tgtPt; if (tgtPt) { tgtMark.position.set(tgtPt.x, Math.max(height(tgtPt.x, tgtPt.z), WATER) + .06, tgtPt.z); tgtMark.scale.setScalar(1 + Math.sin(P.t * 6) * .12); }
   survival(dt, want);
+  if (P.holding) want *= .2; // constricting slows you down
   if (P.hide) { if (want > .2) P.hide = false; else want = 0; }
   const swim = height(player.x, player.z) < WATER - .15; P.swim = swim;
   if (P.burst > 0 && want > 0) boost = true; else if (boost && P.sta > 2 && want > 0) P.sta -= 26 * (1 - .12 * prof.up.sta) * dt; else { boost = false; P.sta = Math.min(100, P.sta + 14 * dt * (P.heat > 78 + SP.heat ? .5 : 1)); }
@@ -264,7 +266,7 @@ function update(dt, now) {
   // eating and striking
   const rk = rankOf(player.len), hx = player.x + Math.sin(player.yaw) * r, hz = player.z + Math.cos(player.yaw) * r;
   for (const a of fauna.list) {
-    if (a.dead || !a.g.visible) continue; const d = Math.hypot(a.x - hx, a.z - hz);
+    if (a.dead || !a.g.visible || a.held > 0) continue; const d = Math.hypot(a.x - hx, a.z - hz);
     if (a.S.kind === 'prey') {
       if (a.y > 1.2) continue;
       if (d < r * 1.5 + a.S.size * .6 + (P.lungeOn ? r * (1.8 + .35 * prof.up.ven) * (P.ambush > 0 ? 2.2 : 1) * (P.coiledStrike ? 1.5 : 1) : 0)) {
@@ -282,9 +284,19 @@ function update(dt, now) {
   const targets = L ? [...L.eggs, ...L.babies] : M && M.eggs ? M.eggs : [];
   fauna.update(dt, now, {
     px: player.x, pz: player.z, rank: rk, player, targets, hidden: P.hide || (SP.id === 'anaconda' && P.swim),
+    noise: (P.hide || (SP.id === 'anaconda' && P.swim) ? .15 : player.coil > .5 ? .28 : player.spd < .2 ? .3 : player.spd < 1.8 ? .45 : boost ? 1.35 : 1) * (Math.sin(tod * Math.PI * 2 - Math.PI / 2) < 0 ? .75 : 1) * (P.region === 1 ? 1 : .88),
+    onCall(k, a) { if (!snd) return; const dx = a.x - cam.position.x, dz = a.z - cam.position.z, l = Math.hypot(dx, dz) || 1; snd.call(k, Math.hypot(a.x - player.x, a.z - player.z), (-dx * Math.cos(camYaw) + dz * Math.sin(camYaw)) / l); },
+    onTelegraph(a) { this.onCall(a.k, a); if (a.tg && a.tg.kind === 'player') pop('Dodge or strike!'); },
     take(t, a) { t.alive = false; if (L) L.lost++; if (t.kind === 'egg') { scene.remove(t.m); say('A ' + a.S.label + ' stole an egg!', 'Strike predators to drive them off'); } else { t.dispose(); say('A ' + a.S.label + ' took one of your young!', 'Stay close to protect them'); } tone(400, 150, .6, 'sawtooth', .1); buzz([100, 50, 100]); },
-    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; P.hp -= dmg / SP.hp; P.hide = false; M && M.on('hurt'); hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
+    hurt(dmg, a) { if (P.inv > 0) return; P.inv = 1.2; if (P.holding) { P.holding.held = 0; P.holding.aw = 1.3; P.holding = null; pop('You dropped your prey'); } P.hp -= dmg / SP.hp; P.hide = false; M && M.on('hurt'); hurtFlash(); say('Attacked by a ' + a.S.label + '!', 'Strike back with Space or the Strike button'); tone(220, 90, .3, 'sawtooth', .12); buzz([80, 40, 80]); }
   });
+  if (P.holding) { const a = P.holding, r2 = player.radius(); a.held -= dt; a.x = player.x + Math.sin(player.yaw) * r2 * 1.7; a.z = player.z + Math.cos(player.yaw) * r2 * 1.7; a.dir += Math.sin(P.t * 25) * .25; player.gape = 1; player.coilT = .6;
+    if (a.held <= 0) { P.holding = null; a.held = 0; a.swallowNow = true; eat(a); a.swallowNow = false; } }
+  // weather: rain showers every few minutes
+  rainT -= dt; if (rainT < 0) { if (rainTarget > 0) { rainTarget = 0; rainT = 240 + Math.random() * 240; } else { rainTarget = .6 + Math.random() * .4; rainT = 50 + Math.random() * 70; toast('Rain is coming', 'It will cool you down. Frogs love it'); } }
+  rain += (rainTarget - rain) * Math.min(1, dt * .15); W.rain = rain;
+  if (snd) { P.wT = (P.wT || 0) - dt; if (P.wT < 0) { P.wT = .5; let wn = 0; for (const [ox, oz] of [[9, 0], [-9, 0], [0, 9], [0, -9], [0, 0]]) if (height(player.x + ox, player.z + oz) < .2) wn += .2; P.wNear = wn; }
+    snd.update(dt, { tod, biome: Math.max(0, P.region), speed: P.hide ? 0 : player.spd, surface: P.swim ? 'water' : P.region === 1 ? 'sand' : 'grass', water: P.wNear || 0, rain, height: height(player.x, player.z) }); }
   if (L) lifeUpdate(dt); else if (M) { if (missionUpdate(dt)) return; } else beacon.visible = false;
   if (player.len > P.maxLen) { P.maxLen = player.len; if (P.maxLen > stat('maxLen') + .5) celebrate(bump('maxLen', +P.maxLen.toFixed(1), true)); }
   const nr = rankOf(player.len); if (nr > P.rank) { P.rank = nr; say('You evolved: ' + RANKS[nr][1], nr === 2 ? 'Deer are now on the menu' : nr >= 4 ? 'Foxes now fear you' : 'Bigger, faster, hungrier'); tone(330, 990, .9, 'sine', .18); buzz([40, 40, 40, 40, 120]); }
@@ -296,6 +308,7 @@ function update(dt, now) {
   sB.classList.toggle('cd', P.cd > 0);
 }
 function eat(a) {
+  if (a.S.size >= .5 && !a.swallowNow) { if (a.held > 0) return; a.held = .8 + a.S.size * .7; P.holding = a; pop('Constricting…'); buzz([30, 30, 30, 30, 30]); return; } // big prey struggles first
   if (a.S.food >= 20) P.digest = Math.max(P.digest, a.k === 'deer' ? 25 : 6);
   player.swallow(a.S.size / (player.radius() * 2.5));
   player.len += a.S.grow * SP.grow; P.food = Math.min(100, P.food + a.S.food); P.eaten++; P.hp = Math.min(100, P.hp + 5);
@@ -318,7 +331,7 @@ function survival(dt, want) {
   // region announcements
   P.rT -= dt; if (P.rT < 0) { P.rT = 1; if (b !== P.region) { if (P.region >= 0) toast(B.name, B.sub); P.region = b; $('region').textContent = B.name; } }
   // body heat: snakes are cold-blooded
-  let env = 44 + sun * 24 + B.temp * (sun > 0 ? 1 : -.7);
+  let env = 44 + sun * 24 + B.temp * (sun > 0 ? 1 : -.7) - rain * 10;
   if (shade) env -= 14; if (P.swim) env -= 16; if (sun > .15 && !shade && player.spd < .4) env += 12; // basking
   P.heat += (Math.max(0, Math.min(100, env)) - P.heat) * dt * .035;
   P.mul = 1;
@@ -344,6 +357,12 @@ function survival(dt, want) {
   senseReq = false; P.sense -= dt;
   { let k = 0; if (P.sense > 0) for (const a of fauna.list) { if (k >= senseMarks.length) break; if (a.dead || a.S.kind !== 'prey' || dist(a, player) > 45) continue; const m = senseMarks[k++]; m.visible = true; m.position.set(a.x, (a.g.position.y || height(a.x, a.z)) + 1.2 + Math.sin(P.t * 4 + k) * .15, a.z); m.material.color.setHex(rankOf(player.len) >= a.S.min ? 0xff8a4a : 0x9a9a9a); }
     for (; k < senseMarks.length; k++) senseMarks[k].visible = false; }
+  { // scent trail along the ground to the nearest prey you can eat; pit vipers also see body heat
+    let tg = null, bd = 45; if (P.sense > 0) for (const a of fauna.list) { if (a.dead || a.S.kind !== 'prey' || rankOf(player.len) < a.S.min) continue; const d = dist(a, player); if (d < bd) { bd = d; tg = a; } }
+    trail.forEach((m, i) => { m.visible = !!tg; if (!tg) return; const f = (i + 1) / (trail.length + 1), x = player.x + (tg.x - player.x) * f, z = player.z + (tg.z - player.z) * f, w = Math.sin(P.t * 5 - i * .6);
+      m.position.set(x + Math.sin(i * 1.7) * .4, Math.max(height(x, z), WATER) + .25, z + Math.cos(i * 1.3) * .4); m.scale.setScalar(.6 + Math.max(0, w) * .7); m.material.opacity = .25 + Math.max(0, w) * .6; });
+    $('thermal').hidden = !(P.sense > 0 && SP.sense);
+  }
   // hide: coil up and keep still
   if (hideReq) { P.hide = !P.hide; if (P.hide) pop('Hidden'); } hideReq = false;
   // species ability
@@ -360,7 +379,7 @@ function survival(dt, want) {
   abilReq = false;
   player.hood = SP.ability.id === 'hood' && P.abilT > 0 ? Math.min(1, player.hood + dt * 4) : SP.ability.id === 'rattle' && P.abilT > 1 ? 1 : Math.max(0, player.hood - dt * 3);
   player.rise = SP.ability.id === 'hood' && P.abilT > 0 ? Math.min(1, player.rise + dt * 4) : Math.max(0, player.rise - dt * 3);
-  scene.fog.density = P.shed ? .011 : .0052;
+  scene.fog.density = (P.shed ? .011 : .0052) + rain * .006;
   // status chips and button states
   const chips = [];
   if (P.heat < 35) chips.push(['c', 'Cold: bask in the sun']); else if (P.heat > 78 + SP.heat) chips.push(['h', 'Too hot: find shade or water']);
@@ -520,6 +539,13 @@ function render(dt, now) {
   camPos.lerp(V, Math.min(1, dt * 5)); cam.position.copy(camPos);
   camKick = Math.max(0, camKick - dt * 4); { const tf = 58 + Math.min(7, player.spd * .5) + camKick * 5; if (Math.abs(cam.fov - tf) > .05) { cam.fov += (tf - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); } }
   if (camKick > 0) { cam.position.x += (Math.random() - .5) * camKick * .12; cam.position.y += (Math.random() - .5) * camKick * .12; }
+  if (snd) { const g = state === 'play' && cfg.sound === '1' ? .9 : 0; if (snd.out.gain.value !== g) snd.out.gain.value = g; }
+  { let k = 0, e = 0; for (const a of fauna.list) { if (a.dead || !a.g.visible) continue;
+      if ((a.alert || a.wind > 0) && k < marks.length && Math.hypot(a.x - player.x, a.z - player.z) < 40) { const m = marks[k++]; m.visible = true; m.material.color.setHex(a.wind > 0 ? 0xff4030 : 0xffd27a); const sz = a.S.size * 1.2 + .5; m.scale.set(sz * .6, sz * .6, 1); m.position.set(a.x, a.g.position.y + a.S.size * 2.2 + .6, a.z); }
+      if (a.st === 'dive' && a.tg && e < diveRings.length) { const m = diveRings[e++]; m.visible = true; m.position.set(a.tg.x, Math.max(height(a.tg.x, a.tg.z), WATER) + .05, a.tg.z); m.scale.setScalar(1 + Math.sin(P ? P.t * 8 : 0) * .15); } }
+    for (; k < marks.length; k++) marks[k].visible = false; for (; e < diveRings.length; e++) diveRings[e].visible = false; }
+  rainMesh.visible = rain > .03; if (rainMesh.visible) { rainMesh.material.opacity = rain * .45; rainMesh.position.set(cam.position.x, cam.position.y - 12, cam.position.z);
+    for (let i = 0; i < RN; i++) { const o = i * 6; let y = rainPos[o + 1] - dt * 26; if (y < 0) y += 30; rainPos[o + 1] = y; rainPos[o + 4] = y - .7; } rainGeo.attributes.position.needsUpdate = true; }
   ripT -= dt; if (P && P.swim && player.spd > .4 && ripT < 0) { ripT = .28; const m = ripples.find(q => q.l <= 0); if (m) { m.l = 1; m.m.position.set(player.x, WATER + .03, player.z); m.m.visible = true; } }
   for (const q of ripples) if (q.l > 0) { q.l -= dt * .9; q.m.scale.setScalar(1 + (1 - q.l) * 4 * player.radius() * 3); q.m.material.opacity = q.l * .5; if (q.l <= 0) q.m.visible = false; }
   look.set(player.x + Math.sin(player.yaw) * 3, hy + r * 2 + .4, player.z + Math.cos(player.yaw) * 3); cam.lookAt(look);
@@ -529,7 +555,14 @@ function render(dt, now) {
   mmT -= dt; if (mmT <= 0 && state !== 'start') { mmT = .15; drawMap(); }
   R.render(scene, cam);
 }
-let mmT = 0, camKick = 0, ripT = 0;
+let mmT = 0, camKick = 0, ripT = 0, rain = 0, rainTarget = 0, rainT = 180 + Math.random() * 200;
+const trail = [...Array(14)].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb070, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.visible = false; scene.add(m); return m; });
+const bangTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.font = 'bold 54px sans-serif'; g.textAlign = 'center'; g.fillText('!', 32, 52); return new THREE.CanvasTexture(c); })();
+const marks = [...Array(10)].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: bangTex, depthTest: false, transparent: true })); s.visible = false; s.renderOrder = 6; scene.add(s); return s; });
+const diveRings = [...Array(2)].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.9, 1.2, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: .7, depthWrite: false })); m.visible = false; scene.add(m); return m; });
+const rainGeo = new THREE.BufferGeometry(), RN = 700, rainPos = new Float32Array(RN * 6); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+for (let i = 0; i < RN; i++) { const x = (Math.random() - .5) * 60, y = Math.random() * 30, z = (Math.random() - .5) * 60; rainPos.set([x, y, z, x + .05, y - .7, z], i * 6); }
+const rainMesh = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xbfd4e6, transparent: true, opacity: 0, depthWrite: false })); rainMesh.frustumCulled = false; scene.add(rainMesh);
 const statsEl = document.querySelector('.stats');
 const ripples = [...Array(8)].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.3, .36, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; scene.add(m); return { m, l: 0 }; });
 scene.add(tgtMark);

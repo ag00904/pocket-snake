@@ -125,7 +125,7 @@ export class Fauna {
     for (let k = 0; k < 60; k++) {
       const pt = a.S.shore ? landPoint(.05, 2.2, .8) : landPoint(1.1, 16, .9); if (!pt) continue;
       if (Math.hypot(pt[0] - px, pt[1] - pz) < near) continue;
-      a.x = pt[0]; a.z = pt[1]; a.y = 0; a.hp = a.S.hp || 1; a.st = 'roam'; a.dead = false; a.air = 0; a.t = rnd(3, 8);
+      a.x = pt[0]; a.z = pt[1]; a.y = 0; a.hp = a.S.hp || 1; a.st = 'roam'; a.dead = false; a.held = 0; a.aw = 0; a.wind = 0; a.air = 0; a.t = rnd(3, 8);
       if (a.S.air) { a.cx = a.x; a.cz = a.z; a.ang = rnd(0, 6.28); a.y = 26; }
       return;
     }
@@ -164,11 +164,20 @@ export class Fauna {
     this.px = ctx.px; this.pz = ctx.pz;
     for (const a of this.list) {
       if (a.dead) { if (a.dying > 0) { a.dying -= dt; a.mixer.update(dt); if (a.dying <= 0) a.g.visible = false; } a.respawn -= dt; if (a.respawn < 0) { this.spawn(a, ctx.px, ctx.pz, 70); a.g.visible = true; if (a.model) { a.cur = null; this.play(a, a.S.air ? 'fly' : 'idle'); } } continue; }
+      if (a.held > 0) { this.pose(a, 0, dt, now); continue; } // being constricted: the game moves it
       const S = a.S, dpx = a.x - ctx.px, dpz = a.z - ctx.pz, dp = Math.hypot(dpx, dpz);
       if (dp > 170 && !S.air) { if (dp > 230) this.spawn(a, ctx.px, ctx.pz, 60); a.g.visible = false; continue; }
       a.g.visible = dp < (S.kind === 'pred' ? 140 : a.k === 'deer' ? 110 : 45); let sp = 0;
       if (S.kind === 'prey') {
-        if (dp < S.flee * (ctx.hidden ? .22 : 1) && (ctx.rank >= S.min || a.k !== 'deer' || dp < 8)) { a.dir = Math.atan2(dpx, dpz) + Math.sin(now * 3 + a.ph) * .5; sp = S.spd; if (S.fly && dp < 5 && a.air <= 0) a.air = 2.6; }
+        // awareness: sight in a wide forward cone, hearing scaled by how noisy the snake is (ctx.noise 0..1.5)
+        const facing = (-dpx * Math.sin(a.dir) - dpz * Math.cos(a.dir)) / (dp || 1), range = S.flee * 1.7 * ctx.noise * (facing > -.35 ? 1 : .5);
+        if (dp < range) a.aw = Math.min(1.3, (a.aw || 0) + dt * (1.8 - dp / range) * 1.4); else a.aw = Math.max(0, (a.aw || 0) - dt * .35);
+        if (dp < S.flee * .3 * Math.max(.35, ctx.noise)) a.aw = 1.3;
+        const flee = a.aw >= 1 && (ctx.rank >= S.min || a.k !== 'deer' || dp < 8);
+        if (flee && !a.fled) { ctx.onCall && ctx.onCall(a.k, a); for (const b of this.list) if (b !== a && b.k === a.k && !b.dead && Math.abs(b.x - a.x) < 14 && Math.hypot(b.x - a.x, b.z - a.z) < 14) b.aw = Math.max(b.aw || 0, .85); } // alarm call warns the others
+        a.fled = flee; a.alert = !flee && a.aw > .45;
+        if (flee) { a.dir = Math.atan2(dpx, dpz) + Math.sin(now * 3 + a.ph) * .5; sp = S.spd; if (S.fly && dp < 5 && a.air <= 0) a.air = 2.6; }
+        else if (a.alert) { let d = Math.atan2(-dpx, -dpz) - a.dir; d = Math.atan2(Math.sin(d), Math.cos(d)); a.dir += d * Math.min(1, dt * 3); sp = 0; a.eating = false; } // freeze and stare
         else { a.idle -= dt; if (a.idle < 0) { a.idle = rnd(1, 4); a.dir += rnd(-1.5, 1.5); a.v = Math.random() < .45 ? 0 : S.spd * .22; a.eating = Math.random() < .5; } sp = a.v; }
         if (a.air > 0) { a.air -= dt; sp = 10; }
         this.walk(a, sp, dt, S.shore);
@@ -180,7 +189,13 @@ export class Fauna {
           a.t -= dt; if (a.t < 0) { a.t = 2; a.tg = this.pick(a, ctx, 50, 26); if (a.tg) a.st = 'hunt'; }
         } else if (a.st === 'hunt') {
           const t = a.tg; if (!t || !t.alive) a.st = 'roam';
-          else { a.dir = Math.atan2(t.x - a.x, t.z - a.z); sp = S.spd; if (Math.hypot(t.x - a.x, t.z - a.z) < .9 + (t.kind === 'player' ? ctx.player.radius() : 0)) { t.kind === 'player' ? ctx.hurt(S.dmg, a) : ctx.take(t, a); a.st = 'flee'; a.t = 6; a.atk = .8; } }
+          else {
+            const dd = Math.hypot(t.x - a.x, t.z - a.z), pr = t.kind === 'player' ? ctx.player.radius() : 0;
+            a.dir = Math.atan2(t.x - a.x, t.z - a.z);
+            if (a.wind > 0) { a.wind -= dt; sp = 0; if (a.wind <= 0) { if (dd < 2.2 + pr) { t.kind === 'player' ? ctx.hurt(S.dmg, a) : ctx.take(t, a); a.atk = .8; } a.st = 'flee'; a.t = dd < 2.2 + pr ? 6 : 2.5; } } // the bite lands only if you stayed in reach
+            else if (dd < 2.6 + pr) { a.wind = .55; ctx.onTelegraph && ctx.onTelegraph(a); }
+            else sp = S.spd;
+          }
         } else { a.dir = Math.atan2(dpx, dpz); sp = S.spd; a.t -= dt; if (a.t < 0) a.st = 'roam'; }
         if (big) { a.st = 'flee'; a.t = 5; }
         this.walk(a, sp, dt);
@@ -190,7 +205,7 @@ export class Fauna {
           a.cx += (ctx.px - a.cx) * dt * .02; a.cz += (ctx.pz - a.cz) * dt * .02; a.ang += dt * .35;
           const tx = a.cx + Math.cos(a.ang) * 28, tz = a.cz + Math.sin(a.ang) * 28; a.dir = Math.atan2(tx - a.x, tz - a.z);
           a.x += (tx - a.x) * Math.min(1, dt * 1.5); a.z += (tz - a.z) * Math.min(1, dt * 1.5); a.y += (Math.max(gy, 0) + 26 - a.y) * dt;
-          a.t -= dt; if (a.t < 0) { a.t = 4; const t = this.pick(a, ctx, 60, 60, true); if (t && Math.random() < .5) { a.tg = t; a.st = 'dive'; } }
+          a.t -= dt; if (a.t < 0) { a.t = 4; const t = this.pick(a, ctx, 60, 60, true); if (t && Math.random() < .5) { a.tg = t; a.st = 'dive'; ctx.onCall && ctx.onCall('eagle', a); } }
         } else if (a.st === 'dive') {
           const t = a.tg; if (!t || !t.alive) { a.st = 'climb'; a.t = 4; }
           else {
@@ -219,6 +234,7 @@ export class Fauna {
   }
   pose(a, sp, dt, now) {
     const g = a.g, S = a.S;
+    g.scale.y = a.wind > 0 ? .8 : a.held > 0 ? 1 + Math.sin(now * 40) * .08 : 1; // crouch before a bite; struggle when held
     a.ph += dt * (sp * 2.2 + 1);
     if (S.air) { g.position.set(a.x, a.y, a.z); g.rotation.set(a.st === 'dive' ? .5 : 0, a.dir, Math.sin(now * .8) * .15); }
     else {

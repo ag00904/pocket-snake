@@ -78,6 +78,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
 #mis[hidden]{display:none}
 .stats .bar,.stats .bl{transition:opacity .6s}.stats.calm .bar,.stats.calm .bl{opacity:.22}
 #perf{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font:600 11px ui-monospace,monospace;background:#000a;color:#9f9;padding:3px 8px;border-radius:6px;white-space:nowrap}#perf[hidden]{display:none}
+#thermal{position:absolute;inset:0;background:radial-gradient(#0000 40%,#1a2a8a66);mix-blend-mode:multiply;pointer-events:none}#thermal[hidden]{display:none}
 #mis b{display:block;font:700 14px Cinzel,serif;color:#f2d38a;margin-bottom:4px}
 #mG .g{display:flex;justify-content:space-between;gap:8px}#mG .bar{height:6px;margin:3px 0 6px}#mG .bar i{background:linear-gradient(90deg,#c9a23b,#f2d38a)}
 #mTime{opacity:.8;font-variant-numeric:tabular-nums}
@@ -149,6 +150,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset
  <div id="joy"><i id="knob"></i></div>
  <div id="msg"></div>
  <div id="perf" hidden></div>
+ <div id="thermal" hidden></div>
  <div id="toasts"></div><div id="pops"></div>
  <div class="act"><button id="hideB" class="s" aria-label="Hide">HIDE</button><button id="abilB" class="s" aria-label="Species ability">SKILL</button><button id="senseB" class="s" aria-label="Sense prey">SENSE</button><span></span><button id="boost" aria-label="Boost">BOOST</button><button id="strike" aria-label="Strike">STRIKE</button></div>
 </div>

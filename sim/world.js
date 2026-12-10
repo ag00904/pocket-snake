@@ -299,6 +299,7 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
     skyU.top.value.copy(key(tod, 1)); skyU.bot.value.copy(key(tod, 2)); skyU.sun.value.copy(sd); skyU.sunC.value.copy(key(tod, 3)).multiplyScalar(Math.max(0, sd.y + .15));
     scene.fog.color.copy(skyU.bot.value); sun.color.copy(key(tod, 3)); sun.intensity = key(tod, 4); hemi.intensity = key(tod, 5);
     scene.environmentIntensity = .25 + key(tod, 5) * .5;
+    { const rn = W.rain || 0; if (rn > 0) { sun.intensity *= 1 - .65 * rn; hemi.intensity *= 1 - .3 * rn; scene.fog.color.lerp(cA.setHex(0x8a949c), rn * .6); skyU.top.value.lerp(cB.setHex(0x6a747c), rn * .7); skyU.bot.value.lerp(cB, rn * .5); } }
     if (sd.y < 0) sd.negate(); // the moon lights the night
     sun.position.set(px + sd.x * 100, py + Math.max(sd.y, .3) * 100, pz + sd.z * 100); sun.target.position.set(px, py, pz);
     envT += dt; if (envT > 6) { envT = 0; const rt = pmrem.fromScene(envScene, 0, .1, 100); scene.environment = rt.texture; if (envRT) envRT.dispose(); envRT = rt; }
