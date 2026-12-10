@@ -755,8 +755,8 @@ const best = +store.get('best', '0'); if (best) $('bestT').textContent = 'Your r
 }
 mode = 'survival'; reset(); requestAnimationFrame(frame);
 { // load the Quaternius CC0 models; the game is playable with code-built stand-ins meanwhile
-  const files = { nature: 'assets/nature.glb', deer: 'assets/Deer.glb', stag: 'assets/Stag.glb', fox: 'assets/Fox.glb', wolf: 'assets/Wolf.glb', eagle: 'assets/Eagle.glb' };
-  const sizes = { nature: 2240108, deer: 181416, stag: 192332, fox: 200684, wolf: 203112, eagle: 504128 }, tot = Object.values(sizes).reduce((a, b) => a + b), got = {}, G = {};
+  const files = { nature: 'assets/nature.glb', deer: 'assets/Deer.glb', stag: 'assets/Stag.glb', fox: 'assets/Fox.glb', wolf: 'assets/Wolf.glb' };
+  const sizes = { nature: 2240108, deer: 181416, stag: 192332, fox: 200684, wolf: 203112 }, tot = Object.values(sizes).reduce((a, b) => a + b), got = {}, G = {};
   const lt = $('loadT'), prog = () => { const n = Object.values(got).reduce((a, b) => a + b, 0); lt.textContent = 'Loading 3D models… ' + Math.min(100, Math.round(n / tot * 100)) + '%'; };
   const ld = new GLTFLoader(); ld.setMeshoptDecoder(MeshoptDecoder); prog();
   Promise.all(Object.entries(files).map(([k, u]) => ld.loadAsync(u, e => { got[k] = e.loaded; prog(); }).then(g => { G[k] = g; got[k] = sizes[k]; prog(); }).catch(e => { console.warn('model failed', k, e); G[k] = null; })))

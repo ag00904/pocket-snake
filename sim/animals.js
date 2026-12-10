@@ -103,12 +103,14 @@ export const SPECIES = {
   mouse: { n: 24, size: .3, spd: 4.8, flee: 8, grow: .3, food: 10, min: 0, kind: 'prey', build: PREY.mouse, label: 'mouse' },
   frog: { n: 14, size: .3, spd: 3.6, flee: 6, grow: .3, food: 10, min: 0, kind: 'prey', shore: true, hop: .5, build: PREY.frog, label: 'frog' },
   rabbit: { n: 16, size: .5, spd: 8, flee: 12, grow: .6, food: 20, min: 0, kind: 'prey', hop: .6, build: PREY.rabbit, label: 'rabbit' },
+  rat: { n: 14, size: .45, spd: 5.6, flee: 9, grow: .4, food: 15, min: 0, kind: 'prey', build: PREY.rat, label: 'field rat' },
+  babbler: { n: 14, size: .3, spd: 5, flee: 7, grow: .3, food: 9, min: 0, kind: 'prey', fly: true, build: PREY.babbler, label: 'jungle babbler' },
   quail: { n: 14, size: .35, spd: 6, flee: 9, grow: .4, food: 14, min: 0, kind: 'prey', fly: true, build: PREY.quail, label: 'quail' },
   deer: { n: 9, size: 1.2, spd: 9.5, flee: 22, grow: 2, food: 55, min: 2, kind: 'prey', build: deer, label: 'deer' },
   fox: { n: 5, size: .8, spd: 7.8, hp: 3, kind: 'pred', build: fox, label: 'fox', dmg: 14, huntRank: 1, fearRank: 4 },
   mongoose: { n: 4, size: .7, spd: 8.6, hp: 3, kind: 'pred', build: PREY.mongoose, label: 'mongoose', dmg: 12, huntRank: 3, fearRank: 9 },
   wolf: { n: 3, size: 1, spd: 9, hp: 4, kind: 'pred', build: fox, label: 'wolf', dmg: 22, huntRank: 2, fearRank: 5 },
-  eagle: { n: 2, size: 1, spd: 15, hp: 2, kind: 'pred', air: true, build: eagle, label: 'eagle', dmg: 18, huntRank: 1 },
+  eagle: { n: 2, size: 1, spd: 15, hp: 2, kind: 'pred', air: true, build: PREY.serpentEagle, label: 'serpent eagle', dmg: 18, huntRank: 1 },
 };
 
 export class Fauna {
@@ -139,7 +141,7 @@ export class Fauna {
   // Swap code-built animals for Quaternius animated models (CC0) once they have loaded.
   useModels(G) {
     if (G.eagle) G.eagle.scene.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) { const c = { Wings: 0x3a2716, Head: 0xf2efe6, Beak: 0xe8b020, Claws: 0xe8b020 }[m.name]; if (c !== undefined) m.color.setHex(c); } });
-    const SPEC = { deer: { f: ['deer', 'stag'], h: 1.55 }, fox: { f: ['fox'], h: .62 }, wolf: { f: ['wolf'], h: .95 }, eagle: { f: ['eagle'], span: 2.2 } };
+    const SPEC = { deer: { f: ['deer', 'stag'], h: 1.55 }, fox: { f: ['fox'], h: .62 }, wolf: { f: ['wolf'], h: .95 } }; // the eagle is our own crested serpent eagle
     const box = new THREE.Box3(), sz = new THREE.Vector3();
     for (const a of this.list) {
       const sp = SPEC[a.k]; if (!sp) continue; const gl = G[sp.f[a.i % sp.f.length]]; if (!gl) continue;

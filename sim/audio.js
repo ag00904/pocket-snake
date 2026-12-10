@@ -39,6 +39,8 @@ export class Soundscape {
     if (v <= 0) return;
     if (kind === 'mouse' || kind === 'rat') { for (let i = 0; i < 3; i++) this.tone(4200 + Math.random() * 900, 5200, .06, { ...o, vol: .05 * v, at: i * .09, type: 'triangle' }); }
     if (kind === 'rabbit') this.tone(1800, 900, .12, { ...o, vol: .05 * v, type: 'triangle' });
+    if (kind === 'babbler') { for (let i = 0; i < 6; i++) this.tone(2200 + Math.random() * 900, 1500 + Math.random() * 600, .07, { ...o, vol: .06 * v, at: i * .08 + Math.random() * .03, type: 'sawtooth' }); }
+    if (kind === 'rat') { for (let i = 0; i < 2; i++) this.tone(3200, 4100, .09, { ...o, vol: .06 * v, at: i * .12, type: 'triangle' }); }
     if (kind === 'quail' || kind === 'bird') { this.tone(2400, 3600, .1, { ...o, vol: .07 * v }); this.tone(3600, 2200, .14, { ...o, vol: .07 * v, at: .12 }); this.tone(2600, 3900, .18, { ...o, vol: .06 * v, at: .3 }); }
     if (kind === 'frog') for (let i = 0; i < 2; i++) this.tone(320, 260, .09, { ...o, vol: .09 * v, at: i * .13, type: 'square', vib: 40 });
     if (kind === 'deer') this.tone(700, 380, .3, { ...o, vol: .1 * v, type: 'sawtooth' });

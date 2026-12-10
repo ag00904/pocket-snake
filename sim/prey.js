@@ -50,8 +50,8 @@ function whiskers(g, x, y, z, len) {
 }
 const eye = (g, x, y, z, r) => { for (const s of [-1, 1]) mesh(g, new THREE.SphereGeometry(r, 12, 10), EYE, x * s, y, z); };
 
-export function mouse() {
-  const g = new THREE.Group(), m = furMat(), top = [.42, .35, .28], bot = [.88, .82, .72];
+export function mouse(o = {}) {
+  const g = new THREE.Group(), m = furMat(), top = o.top || [.42, .35, .28], bot = o.bot || [.88, .82, .72];
   const body = mesh(g, blob(.19, t => .056 * Math.pow(Math.sin(Math.PI * (t * .88 + .06)), .7) * (1.12 - .3 * t), top, bot, { sy: .85 }), m, 0, .055, 0);
   const head = g.head = pivot(g, 0, .07, .095);
   mesh(head, blob(.1, t => .042 * (1 - .82 * Math.pow(t, 1.5)), top, bot), m, 0, 0, .03);
@@ -171,6 +171,67 @@ export function mongoose() {
     body.position.y = .17 + (mv ? Math.abs(Math.sin(ph)) * .02 : 0); body.rotation.x = mv ? Math.sin(ph) * .05 : 0;
     tail.rotation.x = mv ? -.15 + Math.sin(ph) * .1 : a.wind > 0 ? -.6 : -.3 + Math.sin(now * 1.5) * .08; // tail up when about to lunge
     head.rotation.y = mv ? 0 : Math.sin(now * .9 + a.ph) * .5;
+  };
+  return bake(g);
+}
+
+// Field rat: a bigger, darker rodent (the mouse body scaled up and recoloured)
+export function rat() {
+  const inner = mouse({ top: [.11, .085, .065], bot: [.32, .27, .21] }), g = new THREE.Group();
+  inner.scale.setScalar(1.55); g.add(inner); g.anim = inner.anim; return g;
+}
+
+// Jungle babbler: a grey-brown bird of Indian forests that moves in noisy groups; pale eye, pale bill, long tail
+export function babbler() {
+  const g = new THREE.Group(), m = furMat(), top = [.42, .38, .3], bot = [.6, .55, .45];
+  const body = pivot(g, 0, .1, 0);
+  mesh(body, blob(.13, t => .05 * (.7 + .4 * Math.sin(Math.PI * t)), top, bot), m);
+  const head = pivot(body, 0, .045, .07);
+  mesh(head, new THREE.SphereGeometry(.03, 12, 9), plain(0x6a6152), 0, 0, .005);
+  mesh(head, new THREE.ConeGeometry(.008, .028, 8).rotateX(Math.PI / 2), plain(0xd8cfa8), 0, -.004, .04);
+  for (const sx of [-1, 1]) { mesh(head, new THREE.SphereGeometry(.009, 8, 6), plain(0xf2ecd0, { roughness: .2 }), sx * .02, .008, .018); mesh(head, new THREE.SphereGeometry(.004, 6, 5), EYE, sx * .026, .008, .022); }
+  const tail = mesh(body, new THREE.BoxGeometry(.04, .008, .13), plain(0x5e5546), 0, .01, -.12); tail.rotation.x = .25;
+  g.wings = [];
+  for (const sx of [-1, 1]) { const p = pivot(body, sx * .04, .01, 0); mesh(p, blob(.09, t => .03 * Math.sin(Math.PI * t), top, top, { sx: .3 }), m, sx * .008, 0, -.01); g.wings.push(p); }
+  for (const x of [-.014, .014]) mesh(g, new THREE.CylinderGeometry(.003, .002, .06, 5), plain(0xb8a888), x, .03, 0);
+  g.anim = (a, sp, dt, now) => {
+    const fly = a.air > 0, mv = sp > .5;
+    body.position.y = .1 + (mv && !fly ? Math.abs(Math.sin(a.ph * 5)) * .025 : 0); // hopping
+    head.rotation.x = mv ? 0 : Math.sin(now * 3 + a.ph) * .2; tail.rotation.x = .25 + Math.sin(now * 4 + a.ph) * (mv ? .15 : .05);
+    const f = fly ? Math.sin(now * 34) * .9 : 0; g.wings.forEach((w, i) => w.rotation.z = (i ? -1 : 1) * f);
+  };
+  return bake(g);
+}
+
+// Crested serpent eagle: the snake-hunting eagle of South Asian forests. Dark brown, crest on the nape,
+// bare yellow face, white-spotted wings and a black tail crossed by one broad pale band.
+export function serpentEagle() {
+  const g = new THREE.Group(), brown = plain(0x3b2c1f), pale = plain(0xe8dcc0), yellow = plain(0xe6b52c, { roughness: .4 }), black = plain(0x16110c);
+  const body = pivot(g, 0, 0, 0);
+  mesh(body, blob(.62, t => .13 * Math.pow(Math.sin(Math.PI * (t * .9 + .05)), .6), [.1, .07, .045], [.2, .15, .1]), furMat(), 0, 0, 0);
+  const head = pivot(body, 0, .06, .32);
+  mesh(head, new THREE.SphereGeometry(.09, 14, 10), brown, 0, 0, 0);
+  mesh(head, new THREE.SphereGeometry(.05, 10, 8), yellow, 0, -.005, .07).scale.set(1, .7, .8);
+  mesh(head, new THREE.ConeGeometry(.028, .07, 8).rotateX(Math.PI / 2), yellow, 0, -.01, .13);
+  mesh(head, new THREE.ConeGeometry(.014, .03, 6).rotateX(Math.PI * .65), black, 0, -.03, .165);
+  for (const sx of [-1, 1]) mesh(head, new THREE.SphereGeometry(.014, 8, 6), plain(0xf2c230, { roughness: .1 }), sx * .05, .02, .06);
+  const crest = mesh(head, new THREE.ConeGeometry(.06, .12, 8).rotateX(-Math.PI * .6), black, 0, .05, -.08); crest.scale.set(1.3, 1, .6);
+  const tail = pivot(body, 0, 0, -.3);
+  mesh(tail, new THREE.BoxGeometry(.24, .02, .26), black, 0, 0, -.13); mesh(tail, new THREE.BoxGeometry(.245, .022, .05), pale, 0, 0, -.12);
+  g.wings = [];
+  for (const sx of [-1, 1]) {
+    const p = pivot(body, sx * .1, .03, .02);
+    mesh(p, new THREE.BoxGeometry(.75, .03, .42), brown, sx * .38, 0, 0);
+    const tip = pivot(p, sx * .74, 0, 0); mesh(tip, new THREE.BoxGeometry(.55, .025, .34), plain(0x2a1f15), sx * .27, 0, -.03);
+    for (let k = 0; k < 4; k++) mesh(p, new THREE.SphereGeometry(.022, 6, 5), pale, sx * (.2 + k * .14), -.018, -.08 + (k % 2) * .1).scale.set(1, .3, 1);
+    p.tip = tip; g.wings.push(p);
+  }
+  for (const sx of [-.05, .05]) mesh(body, new THREE.CylinderGeometry(.02, .015, .14, 6), yellow, sx, -.13, .05);
+  g.anim = (a, sp, dt, now) => {
+    const dive = a.st === 'dive', climb = a.st === 'climb';
+    const fl = dive ? .95 : climb ? Math.sin(now * 9) * .7 : Math.sin(now * 1.6 + a.ph) * .1; // folded in a dive, flapping when climbing, gliding otherwise
+    g.wings.forEach((w, i) => { const sd = i ? -1 : 1; w.rotation.z = sd * (dive ? -.9 : fl); w.tip.rotation.z = sd * (dive ? -.4 : fl * .5); });
+    tail.rotation.x = dive ? -.2 : Math.sin(now * .7) * .08;
   };
   return bake(g);
 }
