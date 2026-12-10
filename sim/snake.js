@@ -95,7 +95,7 @@ export class Snake {
     const tb = new THREE.Mesh(new THREE.BoxGeometry(.06, .03, .9), tm); tb.position.z = .45; t.add(tb);
     for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, .35), tm); f.position.set(sx * .07, 0, 1.02); f.rotation.y = sx * .4; t.add(f); }
     t.position.set(0, -.05, H.len * .85); h.add(t);
-    this.gape = 0; this.bulges = []; this.lastNow = 0;
+    this.gape = 0; this.bulges = []; this.lastNow = 0; this.coil = 0; this.coilT = 0; this.mode = 'slither';
     if (hood) { // cobra hood: two flaps behind the head that spread when displaying
       this.hoodG = new THREE.Group(); for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), this.mat); f.scale.set(.75, .18, 1.05); f.position.set(sx * .62, -.05, -.95); f.rotation.z = sx * -.35; this.hoodG.add(f); }
       this.hoodG.scale.setScalar(.01); h.add(this.hoodG);
@@ -132,7 +132,7 @@ export class Snake {
     if (slopeAt(this.x, this.z) > 2.2 && height(this.x, this.z) > height(ox, oz)) { this.x = ox; this.z = oz; this.spd *= .5; }
     const l = this.path[0];
     if (Math.hypot(this.x - l.x, this.z - l.z) > .1) { this.path.unshift({ x: this.x, z: this.z }); const need = ((this.len + 2) / .1 + 20) | 0; if (this.path.length > need) this.path.length = need; }
-    this.phase += dt * (1.5 + this.spd * 1.4);
+    this.phase += dt * (1.5 + this.spd * 1.4) * (this.mode === 'swim' ? 1.35 : this.mode === 'creep' ? .5 : 1);
   }
   steer(dt, tx, tz, speed, obstacles) {
     let d = Math.atan2(tx - this.x, tz - this.z) - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -145,6 +145,10 @@ export class Snake {
     for (let i = this.bulges.length - 1; i >= 0; i--) { const b = this.bulges[i]; if (b.d < this.len * .45) b.d += dt * (.5 + r); else b.life -= dt / 30; if (b.life <= 0) this.bulges.splice(i, 1); }
     this.gape = Math.max(0, this.gape - dt * 1.6);
     const sway = r * 1.1 * Math.min(1, this.spd / 4 + .12);
+    // locomotion style: amplitude and wavelength of the body wave (slither, slow creep, swim, sidewind on sand, climb)
+    const md = this.mode, ampK = { slither: 1, creep: .12, swim: 1.45, sidewind: 1.7, climb: .55 }[md] ?? 1, wlK = { slither: 1, creep: 1.6, swim: 1.15, sidewind: .85, climb: .6 }[md] ?? 1;
+    this.coil += (this.coilT - this.coil) * Math.min(1, dt * 2.2);
+    const coilA = this.coil, a0 = r * 1.5, bsp = 2 * r * 1.1 / (2 * Math.PI);
     const cx = new Float32Array(rings), cy = new Float32Array(rings), cz = new Float32Array(rings), cr = new Float32Array(rings), cd = new Float32Array(rings);
     let acc = 0, idx = 0;
     for (let k = 0; k < rings; k++) {
@@ -152,10 +156,12 @@ export class Snake {
       while (idx < n.length - 2) { const seg = Math.hypot(n[idx + 1].x - n[idx].x, n[idx + 1].z - n[idx].z); if (acc + seg >= target) break; acc += seg; idx++; }
       const a = n[idx], b = n[Math.min(idx + 1, n.length - 1)], sl = Math.hypot(b.x - a.x, b.z - a.z) || 1, f = Math.min(1, (target - acc) / sl);
       let x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f; const tx = (a.x - b.x) / sl, tz = (a.z - b.z) / sl, u = k / (rings - 1);
-      const w = Math.sin(this.phase - target * 2.2 / (r * 4 + .6)) * sway * Math.min(1, target / (r * 5)); x += -tz * w; z += tx * w;
+      const wp = this.phase - target * 2.2 / ((r * 4 + .6) * wlK), w = Math.sin(wp) * sway * ampK * Math.min(1, target / (r * 5)); x += -tz * w; z += tx * w;
+      const lift = md === 'sidewind' ? Math.max(0, Math.sin(wp + 1.57)) * r * 1.1 * Math.min(1, this.spd / 3) : 0;
+      if (coilA > .01) { const th = (-a0 + Math.sqrt(a0 * a0 + 2 * bsp * target)) / bsp, rho = a0 + bsp * th, an = this.yaw + Math.PI + th; x += (this.x + Math.sin(an) * rho - x) * coilA; z += (this.z + Math.cos(an) * rho - z) * coilA; }
       const nk = this.H.neck, taper = u < .07 ? nk + (1 - nk) * (u / .07) : 1 - Math.pow(Math.max(0, (u - .45) / .55), 1.5) * .94;
       let bulge = 1; for (const b of this.bulges) bulge += b.s * b.life * .9 * Math.exp(-(((target - b.d) / (r * 2.4)) ** 2));
-      const rr = r * taper * bulge; cx[k] = x; cz[k] = z; cr[k] = rr; cd[k] = target; cy[k] = Math.max(height(x, z), WATER - .3) + rr * .56;
+      const rr = r * taper * bulge; cx[k] = x; cz[k] = z; cr[k] = rr; cd[k] = target; const gh = height(x, z); cy[k] = (gh < WATER - rr * .6 ? WATER - rr * .2 + Math.sin(this.phase * .7 + k * .3) * rr * .08 : gh + rr * .56) + lift;
     }
     const P = this.P, N = this.N, U = this.U, vs = r * 7.5;
     for (let k = 0; k < rings; k++) {
@@ -174,10 +180,10 @@ export class Snake {
     const g = this.geo; g.setDrawRange(0, (rings - 1) * RAD * 6);
     g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.uv.needsUpdate = true;
     // head sits at the front of the body, pitched to the slope
-    const hy = Math.max(height(this.x, this.z), WATER - .3), ah = height(this.x + Math.sin(this.yaw) * r * 2, this.z + Math.cos(this.yaw) * r * 2);
+    const g0 = height(this.x, this.z), hy = g0 < WATER - r * .6 ? WATER - r * .3 : Math.max(g0, WATER - .3), ah = height(this.x + Math.sin(this.yaw) * r * 2, this.z + Math.cos(this.yaw) * r * 2);
     const lz = this.lunge * r * 1.2;
     this.head.position.set(this.x + Math.sin(this.yaw) * (lz - r * .2), hy + r * .55 + this.lunge * r * .3, this.z + Math.cos(this.yaw) * (lz - r * .2));
-    this.head.position.y += this.rise * r * 2.2;
+    this.head.position.y += this.rise * r * 2.2 + this.coil * r * .9;
     this.head.rotation.set(-Math.atan2(ah - hy, r * 2) * .8 - this.lunge * .25 - this.rise * .35, this.yaw, 0, 'YXZ'); this.head.scale.setScalar(r * 1.12);
     if (this.hoodG) this.hoodG.scale.setScalar(Math.max(.01, this.hood));
     if (this.rattle) { const k = rings - 1, j = Math.max(0, k - 2), dx = cx[k] - cx[j], dz = cz[k] - cz[j]; this.rattle.position.set(cx[k], cy[k] + Math.sin(now * 60) * this.hood * .03, cz[k]); this.rattle.rotation.set(0, Math.atan2(dx, dz) + Math.PI, 0); this.rattle.scale.setScalar(Math.max(.05, cr[Math.max(0, k - 3)]) * .9); this.rattle.translateZ(0); }

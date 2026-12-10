@@ -15,7 +15,7 @@ import { BIOMES, biome } from './world.js';
 const $ = id => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem('sim_' + k); return v === null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('sim_' + k, v); } catch (e) { } } };
 const lowEnd = (navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
-const cfg = { fps: store.get('fps', '60'), perf: store.get('perf', /[?&]perf/.test(location.search) ? '1' : '0'), q: store.get('q', lowEnd ? 'l' : matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n') };
+const cfg = { fps: store.get('fps', '60'), perf: store.get('perf', /[?&]perf/.test(location.search) ? '1' : '0'), q: store.get('q', lowEnd ? 'l' : matchMedia('(pointer:coarse)').matches ? 'm' : 'h'), sound: store.get('sound', '1'), buzz: store.get('buzz', '1'), sens: store.get('sens', 'n'), ctrl: store.get('ctrl', 'joy') };
 let SP = SPECIES[0];
 
 const cv = $('gl');
@@ -48,9 +48,18 @@ addEventListener('keyup', e => keys[e.code] = false);
 const joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 }; let boostT = false, strikeReq = false;
 const jEl = $('joy'), kn = $('knob');
 const drag = { id: null, x: 0, y: 0, t: -9 }; let camOff = 0, camPitch = 0, senseReq = false, hideReq = false, abilReq = false;
-cv.addEventListener('pointerdown', e => { if (e.clientX > innerWidth * .55 && drag.id === null && state === 'play') { drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; return; } if (joy.id !== null) return; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0; jEl.style.display = 'block'; jEl.style.left = e.clientX + 'px'; jEl.style.top = e.clientY + 'px'; kn.style.transform = ''; });
-addEventListener('pointermove', e => { if (e.pointerId === drag.id) { camOff -= (e.clientX - drag.x) * .007; camPitch = Math.max(-.6, Math.min(1.2, camPitch + (e.clientY - drag.y) * .006)); drag.x = e.clientX; drag.y = e.clientY; drag.t = P ? P.t : 0; return; } if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } joy.x = dx / m; joy.y = -dy / m; kn.style.transform = `translate(${dx}px,${dy}px)`; });
-const jEnd = e => { if (e.pointerId === drag.id) { drag.id = null; return; } if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; jEl.style.display = 'none'; };
+/* tap-to-go: the snake heads for the point on the ground under your finger */
+let tgtPt = null, tgtId = null; const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+const tgtMark = new THREE.Mesh(new THREE.RingGeometry(.35, .5, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xf2d38a, transparent: true, opacity: .8, depthWrite: false })); tgtMark.visible = false;
+function setPoint(e) {
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, cam);
+  const o = ray.ray.origin, d = ray.ray.direction; let prev = 0;
+  for (let t = 1; t < 160; t += 1.5) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; if (y < Math.max(height(x, z), WATER)) { for (let u = prev; u <= t; u += .2) { const x2 = o.x + d.x * u, z2 = o.z + d.z * u; if (o.y + d.y * u < Math.max(height(x2, z2), WATER)) { tgtPt = { x: x2, z: z2 }; return; } } } prev = t; }
+}
+cv.addEventListener('pointerdown', e => { if (cfg.ctrl === 'point' && state === 'play') { if (tgtId === null) { tgtId = e.pointerId; setPoint(e); } return; }
+  if (e.clientX > innerWidth * .55 && drag.id === null && state === 'play') { drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY; return; } if (joy.id !== null) return; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.x = joy.y = 0; jEl.style.display = 'block'; jEl.style.left = e.clientX + 'px'; jEl.style.top = e.clientY + 'px'; kn.style.transform = ''; });
+addEventListener('pointermove', e => { if (e.pointerId === tgtId) { setPoint(e); return; } if (e.pointerId === drag.id) { camOff -= (e.clientX - drag.x) * .007; camPitch = Math.max(-.6, Math.min(1.2, camPitch + (e.clientY - drag.y) * .006)); drag.x = e.clientX; drag.y = e.clientY; drag.t = P ? P.t : 0; return; } if (e.pointerId !== joy.id) return; let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } joy.x = dx / m; joy.y = -dy / m; kn.style.transform = `translate(${dx}px,${dy}px)`; });
+const jEnd = e => { if (e.pointerId === tgtId) { tgtId = null; return; } if (e.pointerId === drag.id) { drag.id = null; return; } if (e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; jEl.style.display = 'none'; };
 addEventListener('pointerup', jEnd); addEventListener('pointercancel', jEnd);
 const bB = $('boost'), sB = $('strike');
 bB.addEventListener('pointerdown', e => { e.stopPropagation(); boostT = true; bB.classList.add('on'); });
@@ -216,6 +225,7 @@ function lifeUpdate(dt) {
 
 /* ---------- main update ---------- */
 function update(dt, now) {
+  if (P.hitStop > 0) { P.hitStop -= dt; dt *= .06; } // hit-stop: a split-second freeze on impact
   P.t += dt; tod = (tod + dt / 300) % 1; P.saveT = (P.saveT || 0) + dt; if (P.saveT > 20) { P.saveT = 0; saveRun(); }
   const r = player.radius();
   let want = 0, turn = 0, boost = keys.ShiftLeft || keys.ShiftRight || boostT;
@@ -223,16 +233,30 @@ function update(dt, now) {
   if ((keys.KeyS || keys.ArrowDown) && !want) want = .35; if (turn && !want) want = .6;
   const jm = Math.min(1, Math.hypot(joy.x, joy.y));
   if (jm > .12) { const sy = Math.sin(camYaw), cy = Math.cos(camYaw), dx = sy * joy.y - cy * joy.x, dz = cy * joy.y + sy * joy.x; let d = Math.atan2(dx, dz) - player.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); turn = Math.max(-1, Math.min(1, d * 3.2)); want = (jm < .55 ? jm * .55 : jm) * Math.max(.3, Math.cos(d) * .5 + .5); }
+  if (cfg.ctrl === 'point' && tgtPt) { const dx = tgtPt.x - player.x, dz = tgtPt.z - player.z, dd = Math.hypot(dx, dz); let d = Math.atan2(dx, dz) - player.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+    if (dd > r * 2.5) { turn = Math.max(-1, Math.min(1, d * 3.2)); want = Math.min(1, dd / 7) * Math.max(.3, Math.cos(d) * .5 + .5); } else if (tgtId === null) tgtPt = null; }
+  tgtMark.visible = !!tgtPt; if (tgtPt) { tgtMark.position.set(tgtPt.x, Math.max(height(tgtPt.x, tgtPt.z), WATER) + .06, tgtPt.z); tgtMark.scale.setScalar(1 + Math.sin(P.t * 6) * .12); }
   survival(dt, want);
   if (P.hide) { if (want > .2) P.hide = false; else want = 0; }
   const swim = height(player.x, player.z) < WATER - .15; P.swim = swim;
   if (P.burst > 0 && want > 0) boost = true; else if (boost && P.sta > 2 && want > 0) P.sta -= 26 * (1 - .12 * prof.up.sta) * dt; else { boost = false; P.sta = Math.min(100, P.sta + 14 * dt * (P.heat > 78 + SP.heat ? .5 : 1)); }
-  if (strikeReq && P.cd <= 0 && P.sta > 8) { P.strikeT = .32; P.cd = .85; P.sta -= 8; hiss(); buzz(15); }
+  if (strikeReq && P.cd <= 0 && P.sta > 8) { P.strikeT = .42; P.cd = .9; P.sta -= 8; P.hitThis = false; P.coiledStrike = player.coil > .5; hiss(); buzz(15); }
   strikeReq = false; P.cd -= dt;
   const top = (5 + Math.sqrt(player.len) * .9) * (boost ? 1.75 : 1) * (swim ? .65 * SP.swim : SP.spd) * (1 + .06 * prof.up.spd) * P.mul;
   player.yaw += turn * { l: 2.4, n: 3.3, h: 4.4 }[cfg.sens] * dt * Math.min(1, .55 + player.spd / 5);
-  if (P.strikeT > 0) { P.strikeT -= dt; player.spd = Math.max(player.spd, top * 2.2); player.lunge = Math.sin((1 - P.strikeT / .32) * Math.PI); } else player.lunge = 0;
+  // strike in three beats: wind-up (head draws back into an S), lunge, recover; a coiled strike reaches further
+  P.lungeOn = false;
+  if (P.strikeT > 0) {
+    P.strikeT -= dt; const e = .42 - P.strikeT;
+    if (e < .12) { player.lunge = -.45 * (e / .12); player.spd *= .8; want = 0; }
+    else if (e < .28) { P.lungeOn = true; player.lunge = -.45 + 1.45 * Math.sin((e - .12) / .16 * Math.PI / 2); player.spd = Math.max(player.spd, top * (P.coiledStrike ? 3.2 : 2.6)); }
+    else player.lunge = Math.max(0, 1 - (e - .28) / .14);
+    if (P.strikeT <= 0 && !P.hitThis) { P.cd += .35; pop('Missed'); }
+  } else player.lunge = 0;
   player.move(dt, want * top, W.obstacles);
+  P.idle = player.spd < .15 && !swim ? (P.idle || 0) + dt : 0;
+  player.coilT = !swim && P.strikeT <= 0 && (P.idle > 2.5 || P.hide) ? 1 : 0;
+  player.mode = swim ? 'swim' : player.spd < 1.8 ? 'creep' : P.region === 1 ? 'sidewind' : height(player.x + Math.sin(player.yaw), player.z + Math.cos(player.yaw)) - height(player.x, player.z) > .55 ? 'climb' : 'slither';
   // survival
   P.food -= dt * (1 + player.len * .03 + (boost ? 1.4 : 0)) * (1 - .1 * prof.up.met);
   if (P.food <= 0) { P.food = 0; P.hp -= dt * 6; } else if (P.food > 40) P.hp = Math.min(100, P.hp + dt * 3);
@@ -243,15 +267,18 @@ function update(dt, now) {
     if (a.dead || !a.g.visible) continue; const d = Math.hypot(a.x - hx, a.z - hz);
     if (a.S.kind === 'prey') {
       if (a.y > 1.2) continue;
-      if (d < r * 1.5 + a.S.size * .6 + (P.strikeT > 0 ? r * (1.8 + .35 * prof.up.ven) * (P.ambush > 0 ? 2.2 : 1) : 0)) {
+      if (d < r * 1.5 + a.S.size * .6 + (P.lungeOn ? r * (1.8 + .35 * prof.up.ven) * (P.ambush > 0 ? 2.2 : 1) * (P.coiledStrike ? 1.5 : 1) : 0)) {
+        if (P.lungeOn && (rk >= a.S.min || (a.k === 'deer' && P.constrict > 0 && rk >= 1))) { P.hitThis = true; P.hitStop = .07; camKick = 1; }
         if (rk >= a.S.min || (a.k === 'deer' && P.constrict > 0 && rk >= 1)) eat(a); else if (!a.warn) { a.warn = 1; say('Too big to swallow', 'Grow to ' + RANKS[a.S.min][1] + ' to hunt ' + a.S.label); }
       }
-    } else if (P.strikeT > 0 && d < r * 3 + 1.2 && a.y < (a.S.air ? 3.5 : 9) && !a.hitCd) {
+    } else if (P.lungeOn && d < r * 3 * (P.coiledStrike ? 1.5 : 1) + 1.2 && a.y < (a.S.air ? 3.5 : 9) && !a.hitCd) {
+      P.hitThis = true; P.hitStop = .09; camKick = 1.4;
       const hits = SP.ven * (P.constrict > 0 ? 2 : 1) + (prof.up.ven >= 3 ? 1 : 0); for (let i = 0; i < hits && !a.dead; i++) fauna.hit(a); P.constrict = 0; P.ambush = 0; a.hitCd = 1; setTimeout(() => a.hitCd = 0, 600); tone(200, 120, .2, 'square', .1); buzz([20, 20, 40]);
       if (a.dead) { M && M.on('kill', a.k); celebrate(bump(['kill', 'kill_' + a.k])); reward(15, 5, 'Predator defeated'); say('The ' + a.S.label + ' is gone', rk >= 3 ? 'And it made a fine meal' : 'It won\'t be back for a while'); if (rk >= 3) { P.food = Math.min(100, P.food + 40); player.len += 1; } }
       else say('You struck the ' + a.S.label, 'It retreats');
     }
   }
+  P.threat = fauna.list.find(a => a.S.kind === 'pred' && !a.dead && (a.st === 'hunt' || a.st === 'dive') && a.tg && a.tg.kind === 'player' && Math.hypot(a.x - player.x, a.z - player.z) < 22) || null;
   const targets = L ? [...L.eggs, ...L.babies] : M && M.eggs ? M.eggs : [];
   fauna.update(dt, now, {
     px: player.x, pz: player.z, rank: rk, player, targets, hidden: P.hide || (SP.id === 'anaconda' && P.swim),
@@ -264,6 +291,7 @@ function update(dt, now) {
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('msg').classList.remove('on'); }
   $('rank').textContent = RANKS[P.rank][1]; $('len').textContent = 'Length ' + player.len.toFixed(1) + ' m · ' + P.eaten + ' prey';
   $('bF').style.width = P.food + '%'; $('bS').style.width = P.sta + '%'; $('bH').style.width = Math.max(0, P.hp) + '%'; $('bT').style.width = P.heat + '%'; $('bT').style.background = P.heat < 35 ? '#5aa8ff' : P.heat > 78 + SP.heat ? '#ff6a3c' : '#f2c14e'; $('bW').style.width = P.water + '%';
+  statsEl.classList.toggle('calm', P.food > 65 && P.sta > 65 && P.hp > 90 && P.water > 55 && P.heat > 35 && P.heat < 78 + SP.heat && !P.shed);
   const hh = (tod * 24 + 6) % 24; $('clock').textContent = String(hh | 0).padStart(2, '0') + ':' + String((hh % 1 * 60) | 0).padStart(2, '0');
   sB.classList.toggle('cd', P.cd > 0);
 }
@@ -480,7 +508,8 @@ function render(dt, now) {
   if (L) { if (L.mate) L.mate.render(now); for (const b of L.babies) if (b.alive) b.render(now); }
   for (const p of PT) if (p.l > 0) { p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.l -= dt * 1.3; p.m.scale.setScalar(Math.max(p.l, .01)); if (p.l <= 0) p.m.visible = false; }
   if (drag.id === null && P && P.t - drag.t > 1.5 && player.spd > .5) { camOff *= 1 - Math.min(1, dt * 1.2); camPitch *= 1 - Math.min(1, dt * 1.2); }
-  let d = player.yaw + camOff - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * Math.min(1, dt * (state === 'start' ? .3 : drag.id !== null ? 12 : 3)); if (state === 'start') camYaw += dt * .12;
+  let yt = player.yaw + camOff; if (P && P.threat && state === 'play') { let td = Math.atan2(P.threat.x - player.x, P.threat.z - player.z) - player.yaw; td = Math.atan2(Math.sin(td), Math.cos(td)); yt += td * .35; }
+  let d = yt - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d * Math.min(1, dt * (state === 'start' ? .3 : drag.id !== null ? 12 : 3)); if (state === 'start') camYaw += dt * .12;
   const hy = Math.max(height(player.x, player.z), WATER - .3), dist = 5 + r * 13 + player.len * .1, ht = 2.6 + r * 8 + player.len * .05;
   V.set(player.x - Math.sin(camYaw) * dist * (1 - camPitch * .25), 0, player.z - Math.cos(camYaw) * dist * (1 - camPitch * .25)); V.y = Math.max(height(V.x, V.z) + 1.2, hy + ht * (1 + camPitch), WATER + .8);
   { // pull the camera in front of tree canopies
@@ -489,6 +518,10 @@ function render(dt, now) {
     if (f < 1) { V.set(hx + (V.x - hx) * f, 0, hz + (V.z - hz) * f); V.y = Math.max(height(V.x, V.z) + .8, hyy + ht * f); }
   }
   camPos.lerp(V, Math.min(1, dt * 5)); cam.position.copy(camPos);
+  camKick = Math.max(0, camKick - dt * 4); { const tf = 58 + Math.min(7, player.spd * .5) + camKick * 5; if (Math.abs(cam.fov - tf) > .05) { cam.fov += (tf - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); } }
+  if (camKick > 0) { cam.position.x += (Math.random() - .5) * camKick * .12; cam.position.y += (Math.random() - .5) * camKick * .12; }
+  ripT -= dt; if (P && P.swim && player.spd > .4 && ripT < 0) { ripT = .28; const m = ripples.find(q => q.l <= 0); if (m) { m.l = 1; m.m.position.set(player.x, WATER + .03, player.z); m.m.visible = true; } }
+  for (const q of ripples) if (q.l > 0) { q.l -= dt * .9; q.m.scale.setScalar(1 + (1 - q.l) * 4 * player.radius() * 3); q.m.material.opacity = q.l * .5; if (q.l <= 0) q.m.visible = false; }
   look.set(player.x + Math.sin(player.yaw) * 3, hy + r * 2 + .4, player.z + Math.cos(player.yaw) * 3); cam.lookAt(look);
   { const fx = look.x - cam.position.x, fz = look.z - cam.position.z, l = Math.hypot(fx, fz) || 1, hf = Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect); W.view = { x: cam.position.x, z: cam.position.z, fx: fx / l, fz: fz / l, c: Math.cos(Math.min(Math.PI * .95, hf + .7)) }; }
   W.update(dt, now, player.x, hy, player.z, tod); W.sky.position.copy(cam.position);
@@ -496,7 +529,10 @@ function render(dt, now) {
   mmT -= dt; if (mmT <= 0 && state !== 'start') { mmT = .15; drawMap(); }
   R.render(scene, cam);
 }
-let mmT = 0;
+let mmT = 0, camKick = 0, ripT = 0;
+const statsEl = document.querySelector('.stats');
+const ripples = [...Array(8)].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(.3, .36, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })); m.visible = false; scene.add(m); return { m, l: 0 }; });
+scene.add(tgtMark);
 // Dynamic resolution: the render scale drops when frames run long and recovers when there is headroom.
 const dprMax = () => Math.min(devicePixelRatio, cfg.q === 'h' ? 2 : cfg.q === 'm' ? 1.5 : 1);
 let dprScale = 1;
@@ -521,7 +557,7 @@ function frame() {
 }
 
 /* ---------- menus ---------- */
-const OPTS = [['sens', 'Steering', [['l', 'Smooth'], ['n', 'Normal'], ['h', 'Sharp']]], ['fps', 'Frame rate', [['60', '60 fps'], ['30', 'Battery saver']]], ['perf', 'Performance info', [['0', 'Off'], ['1', 'On']]], ['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
+const OPTS = [['ctrl', 'Controls', [['joy', 'Joystick'], ['point', 'Tap to go']]], ['sens', 'Steering', [['l', 'Smooth'], ['n', 'Normal'], ['h', 'Sharp']]], ['fps', 'Frame rate', [['60', '60 fps'], ['30', 'Battery saver']]], ['perf', 'Performance info', [['0', 'Off'], ['1', 'On']]], ['q', 'Graphics', [['l', 'Low'], ['m', 'Medium'], ['h', 'High']]], ['sound', 'Sound', [['1', 'On'], ['0', 'Off']]], ['buzz', 'Vibration', [['1', 'On'], ['0', 'Off']]]];
 $('opts').innerHTML = OPTS.map(([k, l, vs]) => `<div class="row"><span>${l}</span><div class="seg">${vs.map(([v, t]) => `<button data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`).join('') + '<p style="font-size:13px;margin:10px 0 0">Graphics changes apply after a reload.</p>';
 const sync = () => { for (const b of document.querySelectorAll('#opts button')) b.setAttribute('aria-pressed', cfg[b.dataset.k] === b.dataset.v); $('perf').hidden = cfg.perf !== '1'; }; sync();
 $('opts').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (!b) return; cfg[b.dataset.k] = b.dataset.v; store.set(b.dataset.k, b.dataset.v); sync(); });
