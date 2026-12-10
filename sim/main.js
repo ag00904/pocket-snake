@@ -133,7 +133,7 @@ function reset() {
   if (life) {
     L = { stage: 'mate', mate: null, name: NAMES[Math.random() * NAMES.length | 0], court: 0, eggs: [], babies: [], fam: 100, t: 0, season: 1, raised: 0, lost: 0 };
     const mp = landPoint(1.2, 12, .7, W.den, 110, 60) || landPoint(1.2, 12, .7);
-    L.mate = new Snake(scene, { pal: 'mate', len: 8, girth: .95 }); L.mate.place(mp[0], mp[1], rnd(0, 6)); L.mate.kind = 'mate'; L.mate.wx = mp[0]; L.mate.wz = mp[1];
+    L.mate = new Snake(scene, { pal: 'mate', len: 8, girth: .95, lite: true }); L.mate.place(mp[0], mp[1], rnd(0, 6)); L.mate.kind = 'mate'; L.mate.wx = mp[0]; L.mate.wz = mp[1];
   }
 }
 function start(m) { TUT = null; $('tut').hidden = true; mode = m; ensureAudio(); reset(); state = 'play'; showOv(null); lock(true); $('fam').hidden = mode !== 'life'; $('mis').hidden = true; if (mode === 'life') say('Find a mate', 'Follow the light beam. The pink dot on your map is ' + L.name); else say('Hatchling', 'Find something small to eat'); }
@@ -179,7 +179,7 @@ function loadSave(sv) {
     else if (L.stage !== 'mate') L.mate.place(W.den.x + 3, W.den.z, 0);
     else if (sv.L.mx !== undefined) { L.mate.place(sv.L.mx, sv.L.mz, 0); L.mate.wx = sv.L.mx; L.mate.wz = sv.L.mz; }
     for (let i = 0; i < sv.L.eggs; i++) { const a = i / sv.L.eggs * 6.28; L.eggs.push(makeEgg(W.den.x + Math.cos(a) * .5, W.den.z + Math.sin(a) * .5)); }
-    for (const len of sv.L.babies) { const b = new Snake(scene, { pal: 'baby', len, girth: .9 }); b.place(W.den.x + rnd(-3, 3), W.den.z + rnd(-3, 3), rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); }
+    for (const len of sv.L.babies) { const b = new Snake(scene, { pal: 'baby', len, girth: .9, lite: true }); b.place(W.den.x + rnd(-3, 3), W.den.z + rnd(-3, 3), rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); }
   }
   lastSaveTs = Date.now(); say('Game loaded', saveTitle(sv));
 }
@@ -239,7 +239,7 @@ function lifeUpdate(dt) {
       if (L.t < 0) {
         const alive = L.eggs.filter(e => e.alive);
         L.eggs.forEach(e => scene.remove(e.m)); L.eggs = [];
-        for (const e of alive) { const b = new Snake(scene, { pal: 'baby', len: 1.2, girth: .9 }); b.place(e.x, e.z, rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); burst(e.x, W.den.y + .4, e.z, .5); }
+        for (const e of alive) { const b = new Snake(scene, { pal: 'baby', len: 1.2, girth: .9, lite: true }); b.place(e.x, e.z, rnd(0, 6)); b.kind = 'baby'; L.babies.push(b); burst(e.x, W.den.y + .4, e.z, .5); }
         if (alive.length) { L.stage = 'raise'; L.t = 150; requestSave('auto', 'milestone'); say(alive.length + ' babies hatched!', 'Protect them from foxes and eagles'); tone(500, 1200, 1, 'sine', .16); buzz([40, 40, 40, 40, 100]); }
         else { L.stage = 'nest'; L.t = 25; say('No eggs survived', L.name + ' will lay again soon'); }
       }
@@ -465,7 +465,7 @@ function tutUpdate() {
 
 /* ---------- rat snakes: the king cobra (Ophiophagus, "snake-eater") hunts other snakes ---------- */
 const ratSnakes = [];
-for (let i = 0; i < 4; i++) { const q = new Snake(scene, { pal: 'ratsnake', len: 2 + Math.random() * 1.4, girth: .72, head: 'mamba' }); q.kind = 'ratsnake'; q.aw = 0; q.held = 0; q.gone = true; q.respawn = 0; ratSnakes.push(q); }
+for (let i = 0; i < 4; i++) { const q = new Snake(scene, { pal: 'ratsnake', len: 2 + Math.random() * 1.4, girth: .72, head: 'mamba', lite: true }); q.kind = 'ratsnake'; q.aw = 0; q.held = 0; q.gone = true; q.respawn = 0; ratSnakes.push(q); }
 function rsSpawn(q) { const p = landPoint(1, 12, .8, player, 75, 22); if (!p) { q.gone = true; q.respawn = 5; return; } q.place(p[0], p[1], rnd(0, 6)); q.gone = false; q.aw = 0; q.held = 0; q.wt = null; }
 function rsUpdate(dt) {
   const r = player.radius(), hx = player.x + Math.sin(player.yaw) * r, hz = player.z + Math.cos(player.yaw) * r;
@@ -638,7 +638,7 @@ function missionEnd(fail) {
 function render(dt, now) {
   const r = player.radius();
   player.render(now, player.alive ? null : V.set(.45, .4, .38));
-  for (const q of ratSnakes) { const show = !q.gone && Math.hypot(q.x - player.x, q.z - player.z) < 60; q.mesh.visible = q.head.visible = show; if (show) q.render(now); }
+  for (const q of ratSnakes) { const show = !q.gone && Math.hypot(q.x - player.x, q.z - player.z) < 40; q.mesh.visible = q.head.visible = show; if (show) q.render(now); }
   if (L) { if (L.mate) L.mate.render(now); for (const b of L.babies) if (b.alive) b.render(now); }
   for (const p of PT) if (p.l > 0) { p.v.y -= 12 * dt; p.m.position.addScaledVector(p.v, dt); p.l -= dt * 1.3; p.m.scale.setScalar(Math.max(p.l, .01)); if (p.l <= 0) p.m.visible = false; }
   if (drag.id === null && P && P.t - drag.t > 1.5 && player.spd > .5) { camOff *= 1 - Math.min(1, dt * 1.2); camPitch *= 1 - Math.min(1, dt * 1.2); }

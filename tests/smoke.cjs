@@ -45,7 +45,9 @@ const PORT = 8800 + Math.floor(Math.random() * 100), BUDGET = { calls: 150, tris
     }
     // save slots: save, load, export and import
     {
-      await page.evaluate(() => { const s = window.__sim; s.start('survival'); s.player.len = 7.3; s.saveTo('s1'); s.start('life'); });
+      await page.evaluate(() => { const s = window.__sim; s.start('survival'); s.player.len = 7.3; s.saveTo('s1'); });
+      await page.waitForTimeout(2500); // saves are written right after the next drawn frame
+      await page.evaluate(() => window.__sim.start('life'));
       await page.waitForTimeout(800);
       await page.evaluate(() => window.__sim.loadSlot('s1')); await page.waitForTimeout(1200);
       const r = await page.evaluate(() => { const s = window.__sim, sv = s.SV.get('s1'), txt = s.SV.exportAll(); s.SV.remove('s1'); const gone = !s.SV.get('s1'); s.SV.importAll(txt);

@@ -1,6 +1,7 @@
 // A snake with a continuous scaled skin: a tube mesh rebuilt each frame along the path its head has travelled.
 import * as THREE from '../three.module.min.js';
 import { skinTex } from './textures.js';
+import { mergeGeometries } from './lib/BufferGeometryUtils.js';
 import { height, WATER, HALF, slopeAt } from './world.js';
 
 const RAD = 14, MAXR = 220;
@@ -57,7 +58,7 @@ const mouthMat = new THREE.MeshStandardMaterial({ color: 0xb8606a, roughness: .5
 const fangMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: .3 });
 
 export class Snake {
-  constructor(scene, { pal = 'python', len = 3, girth = 1, hood = false, rattle = false, head = 'python' } = {}) {
+  constructor(scene, { pal = 'python', len = 3, girth = 1, hood = false, rattle = false, head = 'python', lite = false } = {}) {
     this.scene = scene; this.len = len; this.girth = girth; this.x = 0; this.z = 0; this.yaw = 0; this.spd = 0;
     this.phase = Math.random() * 9; this.path = []; this.alive = true; this.lunge = 0;
     const s = skin(pal);
@@ -78,7 +79,7 @@ export class Snake {
     this.jaw = new THREE.Group(); this.jaw.position.z = -H.len * .95; h.add(this.jaw);
     const jm = new THREE.Mesh(G.lo, this.mat); jm.castShadow = true; this.jaw.add(jm);
     const mouth = new THREE.Mesh(new THREE.CircleGeometry(1, 24), mouthMat); mouth.rotation.x = -Math.PI / 2; mouth.scale.set(H.w * .5, H.len * .72, 1); mouth.position.set(0, -.015, H.len * .92); this.jaw.add(mouth);
-    const palate = new THREE.Mesh(new THREE.CircleGeometry(1, 24), mouthMat); palate.rotation.x = Math.PI / 2; palate.scale.set(H.w * .5, H.len * .72, 1); palate.position.y = -.07; h.add(palate);
+    if (!lite) { const palate = new THREE.Mesh(new THREE.CircleGeometry(1, 24), mouthMat); palate.rotation.x = Math.PI / 2; palate.scale.set(H.w * .5, H.len * .72, 1); palate.position.y = -.07; h.add(palate); }
     this.eyeMat = eyeMat.clone(); this.eyeMat.color.setHex(H.eyeC); this.eyeC = H.eyeC;
     const tm = new THREE.MeshStandardMaterial({ color: H.tongue, roughness: .35 });
     for (const sx of [-1, 1]) {
@@ -87,14 +88,13 @@ export class Snake {
       const pu = new THREE.Mesh(new THREE.SphereGeometry(H.er, 12, 8), pupilMat);
       if (H.pupil === 'slit') pu.scale.set(.12, .8, .2); else pu.scale.set(.38, .45, .2);
       pu.scale.multiplyScalar(.78); pu.position.set(ex * .9 + sx * H.er * .5, ey * .9, ez + H.er * .15); pu.rotation.y = sx * .9; h.add(pu);
-      const [nx, ny, nz] = surf(H, sx * .2, H.nosTop ? .6 : .35, .95); const no = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), darkMat); no.position.set(nx, ny * .95, nz); h.add(no);
-      if (H.pits === 'viper') { const [px, py, pz] = surf(H, sx * .66, .12, .78); const pt = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 6), darkMat); pt.position.set(px * .98, py, pz); h.add(pt); }
-      if (H.pits === 'labial') for (let k = 0; k < 4; k++) { const [px, py, pz] = surf(H, sx * .9, .03, .25 + k * .16); const pt = new THREE.Mesh(new THREE.SphereGeometry(.038, 6, 5), darkMat); pt.scale.set(.5, 1, 1.4); pt.position.set(px * .99, py + .01, pz); h.add(pt); }
-      if (H.fangs) { const f = new THREE.Mesh(new THREE.ConeGeometry(.045, .22 * H.fangs, 8), fangMat); f.rotation.x = Math.PI; const [fx, , fz] = surf(H, sx * .22, -.1, .88); f.position.set(fx, -.11 * H.fangs, fz); h.add(f); (this.fangs = this.fangs || []).push(f); }
+      if (!lite) { const [nx, ny, nz] = surf(H, sx * .2, H.nosTop ? .6 : .35, .95); const no = new THREE.Mesh(new THREE.SphereGeometry(.05, 8, 6), darkMat); no.position.set(nx, ny * .95, nz); h.add(no); }
+      if (!lite) { if (H.pits === 'viper') { const [px, py, pz] = surf(H, sx * .66, .12, .78); const pt = new THREE.Mesh(new THREE.SphereGeometry(.055, 8, 6), darkMat); pt.position.set(px * .98, py, pz); h.add(pt); } }
+      if (!lite) { if (H.pits === 'labial') for (let k = 0; k < 4; k++) { const [px, py, pz] = surf(H, sx * .9, .03, .25 + k * .16); const pt = new THREE.Mesh(new THREE.SphereGeometry(.038, 6, 5), darkMat); pt.scale.set(.5, 1, 1.4); pt.position.set(px * .99, py + .01, pz); h.add(pt); } }
+      if (!lite) { if (H.fangs) { const f = new THREE.Mesh(new THREE.ConeGeometry(.045, .22 * H.fangs, 8), fangMat); f.rotation.x = Math.PI; const [fx, , fz] = surf(H, sx * .22, -.1, .88); f.position.set(fx, -.11 * H.fangs, fz); h.add(f); (this.fangs = this.fangs || []).push(f); } }
     }
     const t = this.tongue = new THREE.Group();
-    const tb = new THREE.Mesh(new THREE.BoxGeometry(.06, .03, .9), tm); tb.position.z = .45; t.add(tb);
-    for (const sx of [-1, 1]) { const f = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, .35), tm); f.position.set(sx * .07, 0, 1.02); f.rotation.y = sx * .4; t.add(f); }
+    { const parts = [new THREE.BoxGeometry(.06, .03, .9).translate(0, 0, .45)]; for (const sx of [-1, 1]) { const f = new THREE.BoxGeometry(.04, .03, .35); f.rotateY(sx * .4); f.translate(sx * .07, 0, 1.02); parts.push(f); } t.add(new THREE.Mesh(mergeGeometries(parts), tm)); } // forked tongue as one draw
     t.position.set(0, -.05, H.len * .85); h.add(t);
     this.gape = 0; this.bulges = []; this.lastNow = 0; this.coil = 0; this.coilT = 0; this.mode = 'slither';
     if (hood) { // cobra hood: two flaps behind the head that spread when displaying
