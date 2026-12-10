@@ -405,7 +405,7 @@ transformed.x+=w*bend*.5*k;transformed.z+=w*bend*.25*k;transformed+=vec3(wp.x,hm
         });
         // big trees also get a camera-facing impostor image for the far distance
         let bb = null;
-        if (big === 1) {
+        if (big === 1 && q !== 'l') { // Low hides the far distance in fog anyway
           const tex = impostor(r, box), bm = new THREE.MeshStandardMaterial({ map: tex, alphaTest: .45, transparent: false, roughness: 1, side: THREE.DoubleSide });
           bm.onBeforeCompile = sh => { sh.uniforms.uCam = bbCam; sh.vertexShader = 'uniform vec3 uCam;\n' + sh.vertexShader
             .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0., 1., 0.);')

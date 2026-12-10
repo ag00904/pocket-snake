@@ -15,6 +15,7 @@ postmortems plus a tech-stack comparison) and an audit of the current game. The 
 | 2 Living world | Done: synthesised soundscape, prey senses/alarm calls/freezing, constriction struggle, predator telegraphs, scent trail, heat vision, rain |
 | 3 Decision systems | Done: King of the Ghats chapter (6 missions), basking/shedding/cold trade-offs, difficulty and offspring settings, legacy |
 | 4 Art (batch 1) | Done: grey mongoose, king cobra bands, bamboo, terrain variation, water depth and foam, camera occlusion. Backlog: Blender-scripted rat and eagle, tree billboards, post-processing on High, sampled animal sounds |
+| Free extras | Done: rat snakes as prey (King Cobra eats snakes) with Snake Eater mission; field rat, jungle babbler and crested serpent eagle (code-built, eagle model download removed); bloom/grade/vignette on High; distant tree impostors (Medium/High); KTX2 GPU-compressed textures; settings and effects split into modules |
 | 5 Launch readiness | Done: landing page, Snake Life branding, guided first hunt, one-time tips, motion setting. Waiting on owner: domain, analytics choice, real-phone playtest |
 
 ## 1. The verdict in one paragraph
