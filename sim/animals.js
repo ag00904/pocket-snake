@@ -126,8 +126,10 @@ export class Fauna {
   }
   spawn(a, px, pz, near = 40) {
     for (let k = 0; k < 60; k++) {
-      const pt = a.S.shore ? landPoint(.05, 2.2, .8) : landPoint(1.1, 16, .9); if (!pt) continue;
-      if (Math.hypot(pt[0] - px, pt[1] - pz) < near) continue;
+      const hs = this.hot && this.hot[a.k], hp = hs && k < 30 && Math.random() < hs.p ? hs.at[Math.random() * hs.at.length | 0] : null; // favourite places
+      const pt = a.S.shore ? landPoint(.05, 2.2, .8, hp, hp ? hp.r : 0) : landPoint(a.S.air ? 1.1 : 1.1, a.S.air ? 45 : 16, a.S.air ? 9 : .9, hp, hp ? hp.r : 0); if (!pt) continue;
+      if (hp && Math.hypot(pt[0] - px, pt[1] - pz) < near * .4) continue;
+      if (!hp && Math.hypot(pt[0] - px, pt[1] - pz) < near) continue;
       a.x = pt[0]; a.z = pt[1]; a.y = 0; a.hp = a.S.hp || 1; a.st = 'roam'; a.dead = false; a.held = 0; a.aw = 0; a.wind = 0; a.air = 0; a.t = rnd(3, 8);
       if (a.S.air) { a.cx = a.x; a.cz = a.z; a.ang = rnd(0, 6.28); a.y = 26; }
       return;
@@ -170,7 +172,7 @@ export class Fauna {
       if (a.held > 0) { this.pose(a, 0, dt, now); continue; } // being constricted: the game moves it
       const S = a.S, dpx = a.x - ctx.px, dpz = a.z - ctx.pz, dp = Math.hypot(dpx, dpz);
       if (dp > 170 && !S.air) { if (dp > 230) this.spawn(a, ctx.px, ctx.pz, 60); a.g.visible = false; continue; }
-      a.g.visible = dp < (S.kind === 'pred' ? 140 : a.k === 'deer' ? 110 : 45); let sp = 0;
+      a.g.visible = dp < (S.kind === 'pred' ? 140 : a.k === 'deer' ? 110 : 45) * (this.vis || 1); let sp = 0;
       if (S.kind === 'prey') {
         // awareness: sight in a wide forward cone, hearing scaled by how noisy the snake is (ctx.noise 0..1.5)
         const facing = (-dpx * Math.sin(a.dir) - dpz * Math.cos(a.dir)) / (dp || 1), range = S.flee * 1.7 * ctx.noise * (facing > -.35 ? 1 : .5);

@@ -30,7 +30,10 @@ An open-world 3D snake life simulator. Play it at https://ag00904.github.io/pock
 **3D models:** deer, stag, fox, wolf and eagle are animated models (walk, gallop, idle, eat, attack, death, flight), and the trees, pines, bushes, ferns, flowers, mushrooms and rocks come from the Stylized Nature MegaKit. All are by Quaternius, released as CC0 (public domain); see `sim/assets/CREDITS.md`. The game loads them in the background and uses built-in stand-ins until they arrive.
 
 **World and characters**
-- 400 m terrain with lakes, forests, meadows and snowy peaks; detailed ground, bark, leaf, needle and water textures
+- **Isle of Serpents:** a bounded, hand-designed island (about 330 m across) ringed by sea. Five regions: Western Ghats Forest at the centre, Nilgiri Peaks to the north, Sonoran Dunes to the east, Serengeti Plains to the south and Amazon Wetlands to the west. A river runs from Nilgiri Falls through the forest to Lotus Lagoon and the Mangrove Delta. Swim too far out and the waves push you back.
+- **17 named places** to discover (Home Den, Sunken Temple, Paddy Terraces, Eagle Peak, Palm Oasis, Granite Kopje, Turtle Islet and more). Each has a real effect: sun rocks warm you fast, burrows let you hide and heal, water spots let you drink, rats and frogs gather at the temple and paddies, eagles nest on Eagle Peak, and mongooses live at the warren. Discoveries give XP, coins and the Explorer and Cartographer achievements.
+- **Full island map:** tap the minimap or press M. Unexplored ground stays under fog until you visit it, and your progress is saved.
+- Detailed ground, bark, leaf, needle and water textures
 - Leafy and pine trees, bushes, rocks, fallen logs, flowers, and dense GPU grass that sways in the wind
 - Day/night cycle with sky glow, sunsets, fog, shadows and real-time sky reflections
 - A smooth-skinned python with a generated scale pattern, a shaped head, slit-pupil eyes and a flicking tongue

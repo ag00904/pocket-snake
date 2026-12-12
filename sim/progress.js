@@ -33,6 +33,8 @@ export const SKINS = [
 
 /* ---------- stats, achievements, daily challenges ---------- */
 export const ACH = [
+  { id: 'explore5', name: 'Explorer', desc: 'Discover 6 places on the island', stat: 'discover', n: 6, coins: 60 },
+  { id: 'exploreall', name: 'Cartographer', desc: 'Discover every place on the island', stat: 'discover', n: 17, coins: 200 },
   { id: 'bite', name: 'First bite', desc: 'Eat your first prey', stat: 'eat', n: 1, coins: 20 },
   { id: 'mice', name: 'Mouse hunter', desc: 'Catch 25 mice', stat: 'eat_mouse', n: 25, coins: 60 },
   { id: 'rabbit', name: 'Rabbit chaser', desc: 'Catch 15 rabbits', stat: 'eat_rabbit', n: 15, coins: 80 },

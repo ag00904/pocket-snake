@@ -54,6 +54,17 @@ const PORT = 8800 + Math.floor(Math.random() * 100), BUDGET = { calls: 150, tris
         return { st: s.state, len: +s.player.len.toFixed(1), thumb: !!(sv && sv.thumb), roundTrip: gone && !!s.SV.get('s1') }; });
       const ok = r.st === 'play' && r.len === 7.3 && r.roundTrip; log(`save slots: ${ok ? 'ok' : 'FAIL ' + JSON.stringify(r)}${r.thumb ? '' : ' (no thumbnail)'}`); if (!ok) failed = true;
     }
+    { // the island: walking into a named place discovers it, the sea pushes you back, and the full map opens with M
+      await page.evaluate(() => { const s = window.__sim; s.start('survival'); s.player.place(10, -86, 0); }); await page.waitForTimeout(2200);
+      const disc = await page.evaluate(() => !!(JSON.parse(localStorage.getItem('sim_profile_v1') || '{}').found || {}).falls);
+      await page.evaluate(() => window.__sim.player.place(0, 192, 0)); await page.waitForTimeout(1500);
+      const pushed = await page.evaluate(() => Math.hypot(window.__sim.player.x, window.__sim.player.z) < 191.5);
+      await page.keyboard.press('KeyM'); await page.waitForTimeout(500);
+      const open = await page.evaluate(() => !document.getElementById('mapOv').hidden && window.__sim.state === 'pause');
+      await page.keyboard.press('KeyM'); await page.waitForTimeout(300);
+      const closed = await page.evaluate(() => document.getElementById('mapOv').hidden && window.__sim.state === 'play');
+      const ok = disc && pushed && open && closed; log(`island: ${ok ? 'ok' : 'FAIL ' + JSON.stringify({ disc, pushed, open, closed })}`); if (!ok) failed = true;
+    }
     const ids = await page.evaluate(() => window.__sim.missionIds);
     for (const id of ids) {
       await page.evaluate(id => window.__sim.startMission(id), id); await page.waitForTimeout(1500);

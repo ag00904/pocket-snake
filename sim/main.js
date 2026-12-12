@@ -1,5 +1,5 @@
 import * as THREE from '../three.module.min.js';
-import { createWorld, height, landPoint, forest, WS, HALF, WATER, rnd } from './world.js';
+import { createWorld, height, landPoint, forest, WS, HALF, WATER, rnd, PLACES, placeAt, zoneAt, ZONES, insideIsland, RIVER } from './world.js';
 import { Snake } from './snake.js';
 import { Fauna } from './animals.js';
 import { eggTex } from './textures.js';
@@ -21,7 +21,7 @@ import { CHAPTERS, ALL, byId, MissionRun } from './missions.js';
 import { rockGeo, slopeAt } from './world.js';
 import { PALS } from './snake.js';
 import { SPECIES, speciesById } from './species.js';
-import { BIOMES, biome } from './world.js';
+import { BIOMES, biome, biomeW } from './world.js';
 
 const $ = id => document.getElementById(id);
 let SP = SPECIES[0];
@@ -88,13 +88,16 @@ let wl = null; async function lock(on) { try { if (on && !wl && 'wakeLock' in na
 /* ---------- HUD ---------- */
 let msgT = 0; function say(t, sub = '') { const m = $('msg'); m.textContent = t; if (sub) { const s = document.createElement('small'); s.textContent = sub; m.append(s); } m.classList.add('on'); msgT = 3; }
 function hurtFlash() { const h = $('hurt'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); }
-const mm = $('mm'), mx = mm.getContext('2d'), mapImg = document.createElement('canvas'); mapImg.width = mapImg.height = 200;
-{
-  const g = mapImg.getContext('2d'), d = g.createImageData(200, 200);
-  for (let j = 0; j < 200; j++) for (let i = 0; i < 200; i++) {
-    const x = (i / 200 - .5) * WS, z = (j / 200 - .5) * WS, h = height(x, z), o = (j * 200 + i) * 4, f = forest(x, z) > .52;
-    const c = h < 0 ? [40, 96, 124] : h < 1.1 ? [206, 186, 136] : h < 18 ? (f ? [46, 84, 38] : [84 + h * 3, 128 + h * 2, 56]) : h < 28 ? [128, 122, 114] : [236, 236, 240];
-    d.data.set([...c, 255], o);
+const mm = $('mm'), mx = mm.getContext('2d'), mapImg = document.createElement('canvas'); mapImg.width = mapImg.height = 256;
+{ // the island map, coloured by ground type and shaded by slope
+  const N = 256, g = mapImg.getContext('2d'), d = g.createImageData(N, N), BC = [[52, 92, 42], [214, 176, 118], [170, 160, 86], [70, 104, 70]];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = (i / N - .5) * WS, z = (j / N - .5) * WS, h = height(x, z), o = (j * N + i) * 4, f = forest(x, z) > .52, bw = biomeW(x, z), sh = Math.max(-.25, Math.min(.25, (height(x - 1.5, z - 1.5) - h) * .12));
+    let c;
+    if (h < 0) { const k = Math.min(1, -h / 7); c = [64 - k * 36, 140 - k * 62, 160 - k * 40]; }
+    else if (h < .8 && !insideIsland(x, z, -14)) c = [226, 208, 160];
+    else { c = [0, 0, 0]; for (let b = 0; b < 4; b++) { const w = [bw.f, bw.d, bw.s, bw.w][b]; for (let q = 0; q < 3; q++) c[q] += BC[b][q] * w; } if (f && bw.d < .5) c = c.map(v => v * .78); if (h > 20) { const k = Math.min(1, (h - 20) / 18); c = c.map((v, q) => v + ([150, 146, 140][q] - v) * k); } c = c.map(v => v * (1 + sh)); }
+    d.data.set([...c.map(v => Math.max(0, Math.min(255, v))), 255], o);
   }
   g.putImageData(d, 0, 0);
 }
@@ -102,6 +105,9 @@ function dot(x, z, c, r) { mx.fillStyle = c; mx.beginPath(); mx.arc(x - player.x
 function drawMap() {
   const S = 216, sc = S / 130; mx.save(); mx.clearRect(0, 0, S, S); mx.beginPath(); mx.arc(S / 2, S / 2, S / 2, 0, 7); mx.clip();
   mx.translate(S / 2, S / 2); mx.rotate(camYaw - Math.PI); mx.scale(sc, sc); mx.drawImage(mapImg, -HALF - player.x, -HALF - player.z, WS, WS);
+  mx.save(); mx.font = 9 / sc * 2 + 'px sans-serif'; mx.textAlign = 'center'; mx.textBaseline = 'middle';
+  for (const p of PLACES) { if (p.id === 'den' || !found(p.id)) continue; const dx = p.x - player.x, dz = p.z - player.z; if (Math.abs(dx) > 70 || Math.abs(dz) > 70) continue; mx.save(); mx.translate(dx, dz); mx.rotate(-(camYaw - Math.PI)); mx.fillText(p.icon, 0, 0); mx.restore(); }
+  mx.restore();
   const rk = rankOf(player.len);
   for (const a of fauna.list) { if (a.dead || Math.hypot(a.x - player.x, a.z - player.z) > 70) continue; dot(a.x, a.z, a.S.kind === 'pred' ? '#ff3b2f' : rk >= a.S.min ? '#ffd27a' : '#bbbbbb', a.S.kind === 'pred' ? 2.6 : 1.5); }
   mx.fillStyle = '#fff'; mx.strokeStyle = '#000'; mx.lineWidth = 1; mx.beginPath(); const dx = W.den.x - player.x, dz = W.den.z - player.z; mx.rect(dx - 3, dz - 3, 6, 6); mx.fill(); mx.stroke();
@@ -170,7 +176,7 @@ function doSave() {
 let savT = 0; function savingFlash(t) { const el = $('saving'); el.textContent = t; el.hidden = false; clearTimeout(savT); savT = setTimeout(() => el.hidden = true, 1800); }
 function loadSave(sv) {
   if (!sv) return; loadOv = sv; start(sv.mode); loadOv = null;
-  player.len = sv.len; player.place(sv.x, sv.z, sv.yaw); Object.assign(P, sv.P); P.rank = rankOf(player.len); tod = sv.tod; rain = sv.rain || 0; rainTarget = sv.rainTarget || 0;
+  player.len = sv.len; { const ok = insideIsland(sv.x, sv.z, -2) && height(sv.x, sv.z) > -1; player.place(ok ? sv.x : W.den.x + 3, ok ? sv.z : W.den.z + 3, sv.yaw); } // saves from the old, unbounded map may sit in what is now sea Object.assign(P, sv.P); P.rank = rankOf(player.len); tod = sv.tod; rain = sv.rain || 0; rainTarget = sv.rainTarget || 0;
   if (P.shed) player.cloud = 1;
   camYaw = player.yaw; camPos.set(player.x - Math.sin(camYaw) * 8, height(player.x, player.z) + 5, player.z - Math.cos(camYaw) * 8);
   if (L && sv.L) {
@@ -374,10 +380,27 @@ function scare(rad) { let n = 0; for (const a of fauna.list) if (a.S.kind === 'p
 function survival(dt, want) {
   const r = player.radius(), b = biome(player.x, player.z), B = BIOMES[b], sun = Math.sin(tod * Math.PI * 2 - Math.PI / 2), shade = sun > 0 && inShade();
   // region announcements
-  P.rT -= dt; if (P.rT < 0) { P.rT = 1; if (b !== P.region) { if (P.region >= 0) toast(B.name, B.sub); P.region = b; $('region').textContent = B.name; } }
+  P.rT -= dt; if (P.rT < 0) { P.rT = 1;
+    const zn = zoneAt(player.x, player.z), zk = zn || b;
+    if (zk !== P.zone) { const Z = zn ? ZONES[zn] : B; if (P.zone !== undefined && !TUT) toast(Z.name, Z.sub); P.zone = zk; $('region').textContent = Z.name; }
+    P.region = b; reveal(player.x, player.z);
+    const pl = placeAt(player.x, player.z); P.place = pl;
+    if (pl && pl !== P.lastPlace) { if (!found(pl.id)) discover(pl); else if (!TUT) pop(pl.name); }
+    P.lastPlace = pl;
+    if (pl && pl.fx === 'warren' && !P.warnW) { P.warnW = 1; say('Mongoose Warren', 'Mongooses hunt snakes here. Keep moving'); }
+    if (!pl) P.warnW = 0;
+  }
+  // the sea: swim too far from the island and the waves push you back
+  if (!insideIsland(player.x, player.z, 16) && Math.hypot(player.x - 128, player.z - 142) > 30) {
+    const l = Math.hypot(player.x, player.z) || 1; player.x -= player.x / l * 6 * dt; player.z -= player.z / l * 6 * dt; P.sta = Math.max(0, P.sta - 18 * dt);
+    if (!P.seaT || P.t - P.seaT > 4) { P.seaT = P.t; say('The sea is too rough', 'Turn back toward the island'); }
+  }
+  // place effects: sun rocks warm you fast, burrows let you hide and heal
+  const PL = P.place;
+  if (PL && PL.fx === 'hide' && P.hide) { P.hp = Math.min(100, P.hp + 5 * dt); if (P.hp < 99 && Math.random() < dt * .7) pop('Safe in the burrow: healing'); }
   // body heat: snakes are cold-blooded
   let env = 44 + sun * 24 + B.temp * (sun > 0 ? 1 : -.7) - rain * 10;
-  if (shade) env -= 14; if (P.swim) env -= 16; if (sun > .15 && !shade && player.spd < .4) env += 12; // basking
+  if (shade) env -= 14; if (P.swim) env -= 16; if (sun > .15 && !shade && player.spd < .4) env += PL && PL.fx === 'sun' ? 24 : 12; // basking (sun rocks are much warmer)
   P.heat += (Math.max(0, Math.min(100, env)) - P.heat) * dt * .035;
   P.mul = 1;
   if (P.heat < 35) P.mul *= .6 + .4 * Math.max(0, P.heat / 35); if (P.heat < 12) P.hp -= 2 * dt; if (P.heat > 92 + SP.heat) P.hp -= 3 * dt;
@@ -509,34 +532,68 @@ function celebrate(res) {
 }
 
 /* ---------- missions ---------- */
-const LMN = { lake: 'Mirror Lake', meadow: 'Sunny Meadow', pines: 'Whispering Pines', boulder: 'Lone Boulder', peak: 'Eagle Peak' };
-const LM = {};
-{ // landmarks around the den, each marked by a ring of standing stones
-  const d = W.den, find = (test, min, max) => { for (let t = 0; t < 400; t++) { const a = Math.random() * 6.283, r = min + Math.random() * (max - min), x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r; if (Math.abs(x) > HALF * .8 || Math.abs(z) > HALF * .8) continue; const h = height(x, z); if (test(x, z, h)) return { x, z, y: h }; } return null; };
-  let lake = null, ld = 1e9, peak = null, ph = -1e9;
-  for (let x = -150; x <= 150; x += 5) for (let z = -150; z <= 150; z += 5) {
-    const px = d.x + x, pz = d.z + z; if (Math.abs(px) > HALF * .8 || Math.abs(pz) > HALF * .8) continue;
-    const h = height(px, pz), dd = Math.hypot(x, z);
-    if (h > .3 && h < 1.2 && dd > 30 && dd < ld && height(px + 6, pz) < -.5) { ld = dd; lake = { x: px, z: pz, y: h }; }
-    if (h > ph && h < 34 && dd < 150) { ph = h; peak = { x: px, z: pz, y: h }; }
-  }
-  LM.lake = lake || find((x, z, h) => h > .2 && h < 1.5, 30, 160);
-  LM.meadow = find((x, z, h) => h > 1.5 && h < 8 && forest(x, z) < .4 && slopeAt(x, z) < .4, 50, 120);
-  LM.pines = find((x, z, h) => h > 2 && h < 13 && forest(x, z) > .6, 40, 140);
-  LM.boulder = find((x, z, h) => h > 1.5 && h < 10 && slopeAt(x, z) < .5 && Math.hypot(x - (LM.meadow?.x ?? 0), z - (LM.meadow?.z ?? 0)) > 40, 70, 150);
-  LM.peak = peak;
-  const rg = rockGeo(2), stones = [];
-  for (const k in LM) {
-    const p = LM[k]; if (!p) { delete LM[k]; continue; } p.name = LMN[k]; p.lm = 1;
-    const n = k === 'boulder' ? 1 : 5;
-    for (let i = 0; i < n; i++) {
-      const a = i / n * 6.283, rr = k === 'boulder' ? 0 : 3.4, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr, m = new THREE.Mesh(rg, W.rockMat);
-      const sc = k === 'boulder' ? 3.4 : .55; m.scale.set(sc, sc * (k === 'boulder' ? .9 : 2.4), sc); m.position.set(x, height(x, z) + sc * .6, z); m.rotation.y = a;
-      m.updateMatrix(); stones.push(m.matrix.clone()); if (k === 'boulder') W.obstacles.push({ x, z, r: 3.2 });
-    }
-  }
-  const im = new THREE.InstancedMesh(rg, W.rockMat, stones.length); stones.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = im.receiveShadow = true; scene.add(im); // one draw call for all standing stones
+const LMN = {}, LM = {};
+for (const p of PLACES) { // mission landmarks are the island's named places; a lake's goal point is on its shore, toward the den
+  let x = p.x, z = p.z; const d = W.den, l = Math.hypot(d.x - x, d.z - z) || 1;
+  for (let t = 0; t < 60 && height(x, z) < .3; t++) { x += (d.x - p.x) / l; z += (d.z - p.z) / l; }
+  LM[p.id] = { x, z, y: Math.max(0, height(x, z)), name: p.name, lm: 1 }; LMN[p.id] = p.name;
 }
+fauna.vis = cfg.q === 'l' ? .6 : cfg.q === 'm' ? .8 : 1; // phones draw animals over a shorter distance
+{ // animals favour certain places
+  const at = (...ids) => ids.map(id => { const p = PLACES.find(q => q.id === id); return { x: p.x, z: p.z, r: p.r + 6 }; });
+  fauna.hot = { rat: { p: .6, at: at('temple', 'paddy', 'termite') }, mouse: { p: .35, at: at('temple', 'meadow', 'paddy') }, frog: { p: .6, at: at('paddy', 'lake', 'falls', 'delta', 'oasis') },
+    mongoose: { p: .65, at: at('warren') }, eagle: { p: .4, at: at('peak') }, deer: { p: .3, at: at('waterhole', 'meadow') }, rabbit: { p: .3, at: at('meadow', 'boulder') }, quail: { p: .3, at: at('waterhole') } };
+}
+/* ---------- exploring the island: discovering places and revealing the map ---------- */
+const FOGN = 48; let fog = null;
+function fogLoad() { const str = prof.fog || ''; fog = new Uint8Array(FOGN * FOGN); for (let i = 0; i < str.length && i < FOGN * FOGN; i++) fog[i] = str.charCodeAt(i) === 49 ? 1 : 0; }
+function reveal(x, z) {
+  if (!fog) fogLoad(); const c = WS / FOGN, ci = (x + HALF) / c, cj = (z + HALF) / c, rr = 30 / c; let ch = false;
+  for (let j = Math.max(0, cj - rr | 0); j <= Math.min(FOGN - 1, cj + rr | 0); j++) for (let i = Math.max(0, ci - rr | 0); i <= Math.min(FOGN - 1, ci + rr | 0); i++) if (!fog[j * FOGN + i] && Math.hypot(i + .5 - ci, j + .5 - cj) < rr) { fog[j * FOGN + i] = 1; ch = true; }
+  if (ch) { fogDirty = true; if (P.t - (P.fogSaved || 0) > 10) { P.fogSaved = P.t; fogSave(); } }
+}
+let fogDirty = true;
+function fogSave() { if (fog) { prof.fog = String.fromCharCode(...fog.map(v => 48 + v)); save(); } }
+const found = id => id === 'den' || !!(prof.found && prof.found[id]);
+const foundCount = () => PLACES.filter(p => found(p.id)).length;
+function discover(p) {
+  prof.found = prof.found || {}; prof.found[p.id] = Date.now();
+  toast('Discovered: ' + p.name, p.sub + ' · ' + foundCount() + '/' + PLACES.length + ' places'); reward(25, 6); tone(500, 1000, .45, 'sine', .14); buzz([20, 30, 20]);
+  celebrate(bump('discover', foundCount(), true)); fogSave();
+}
+// full-screen island map: tap the minimap or press M
+const bm = $('bigMap'), bx = bm.getContext('2d'), fogC = document.createElement('canvas'); fogC.width = fogC.height = FOGN;
+const REGL = [['Western Ghats Forest', 0, -8], ['Nilgiri Peaks', 0, -118], ['Sonoran Dunes', 128, 8], ['Serengeti Plains', 6, 132], ['Amazon Wetlands', -122, 6]];
+function openMap() { if (state !== 'play') return; state = 'pause'; lock(false); showOv('mapOv'); drawBig(); }
+function closeMap() { if (state !== 'pause' || $('mapOv').hidden) return; if ($('mapClose').dataset.back) { delete $('mapClose').dataset.back; showOv('paused'); } else { state = 'play'; showOv(null); lock(true); } }
+function drawBig() {
+  if (!fog) fogLoad(); const N = bm.width, k = N / WS, X = x => (x + HALF) * k;
+  bx.clearRect(0, 0, N, N); bx.imageSmoothingEnabled = true; bx.drawImage(mapImg, 0, 0, N, N);
+  { const g = fogC.getContext('2d'), d = g.createImageData(FOGN, FOGN); for (let i = 0; i < fog.length; i++) d.data.set(fog[i] ? [0, 0, 0, 0] : [16, 24, 30, 236], i * 4); g.putImageData(d, 0, 0); bx.save(); bx.filter = `blur(${N / 90}px)`; bx.drawImage(fogC, -N / 96, -N / 96, N * 1.02, N * 1.02); bx.restore(); }
+  bx.strokeStyle = '#ffffff22'; bx.lineWidth = 1; for (let i = 1; i < 8; i++) { bx.beginPath(); bx.moveTo(i * N / 8, 0); bx.lineTo(i * N / 8, N); bx.moveTo(0, i * N / 8); bx.lineTo(N, i * N / 8); bx.stroke(); }
+  bx.textAlign = 'center'; bx.textBaseline = 'middle';
+  bx.font = `600 ${N / 42}px Cinzel, serif`; bx.fillStyle = '#fff6'; for (const [n, x, z] of REGL) bx.fillText(n.toUpperCase(), X(x), X(z));
+  for (const p of PLACES) {
+    const ok = found(p.id), ci = (p.x + HALF) / WS * FOGN | 0, cj = (p.z + HALF) / WS * FOGN | 0, seen = fog[cj * FOGN + ci];
+    if (!ok && !seen) { bx.font = `700 ${N / 40}px sans-serif`; bx.fillStyle = '#f2d38a88'; bx.fillText('?', X(p.x), X(p.z)); continue; }
+    bx.font = `${N / 30}px sans-serif`; bx.globalAlpha = ok ? 1 : .45; bx.fillText(p.icon, X(p.x), X(p.z));
+    if (ok) { bx.font = `600 ${N / 56}px Rubik, sans-serif`; bx.lineWidth = 3; bx.strokeStyle = '#000a'; bx.strokeText(p.name, X(p.x), X(p.z) + N / 30); bx.fillStyle = '#fff'; bx.fillText(p.name, X(p.x), X(p.z) + N / 30); }
+    bx.globalAlpha = 1;
+  }
+  const t = L ? (L.stage === 'mate' ? L.mate : W.den) : M ? M.target : null;
+  if (t) { bx.fillStyle = '#ffc46b'; bx.strokeStyle = '#000'; bx.lineWidth = 2; bx.beginPath(); bx.arc(X(t.x), X(t.z), N / 80, 0, 7); bx.fill(); bx.stroke(); }
+  if (L && L.mate) { bx.fillStyle = '#ff7ab8'; bx.beginPath(); bx.arc(X(L.mate.x), X(L.mate.z), N / 110, 0, 7); bx.fill(); }
+  bx.save(); bx.translate(X(player.x), X(player.z)); bx.rotate(Math.PI - player.yaw); const a = N / 50; bx.fillStyle = '#f2d38a'; bx.strokeStyle = '#000'; bx.lineWidth = 2;
+  bx.beginPath(); bx.moveTo(0, -a); bx.lineTo(a * .65, a * .75); bx.lineTo(0, a * .35); bx.lineTo(-a * .65, a * .75); bx.closePath(); bx.fill(); bx.stroke(); bx.restore();
+  $('mapCount').textContent = `${foundCount()} of ${PLACES.length} places discovered · ${Math.round(fog.reduce((a, b) => a + b, 0) / fog.length * 100)}% of the island explored`;
+  $('mapHere').textContent = (P.place ? P.place.name + ' · ' : '') + $('region').textContent;
+}
+mm.style.pointerEvents = 'auto'; mm.style.cursor = 'pointer';
+mm.addEventListener('pointerdown', e => { e.stopPropagation(); openMap(); });
+$('mapClose').onclick = closeMap; $('mapB').onclick = () => { showOv('mapOv'); drawBig(); $('mapClose').dataset.back = 'paused'; };
+addEventListener('keydown', e => { if (e.code === 'KeyM') { if (state === 'play') openMap(); else closeMap(); } });
+window.addEventListener('beforeunload', fogSave);
+
 const ringGeo = new THREE.TorusGeometry(1.9, .17, 10, 36);
 const playerTgt = { get x() { return player.x; }, get z() { return player.z; }, alive: true, kind: 'player' };
 function makeEgg(x, z) { const m = new THREE.Mesh(eggGeo, eggMat); m.scale.set(1, 1.3, 1); m.castShadow = true; m.position.set(x, height(x, z) + .32, z); scene.add(m); return { x, z, alive: true, kind: 'egg', m }; }

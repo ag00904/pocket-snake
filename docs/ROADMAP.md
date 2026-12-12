@@ -16,6 +16,7 @@ postmortems plus a tech-stack comparison) and an audit of the current game. The 
 | 3 Decision systems | Done: King of the Ghats chapter (6 missions), basking/shedding/cold trade-offs, difficulty and offspring settings, legacy |
 | 4 Art (batch 1) | Done: grey mongoose, king cobra bands, bamboo, terrain variation, water depth and foam, camera occlusion. Backlog: Blender-scripted rat and eagle, tree billboards, post-processing on High, sampled animal sounds |
 | Free extras | Done: rat snakes as prey (King Cobra eats snakes) with Snake Eater mission; field rat, jungle babbler and crested serpent eagle (code-built, eagle model download removed); bloom/grade/vignette on High; distant tree impostors (Medium/High); KTX2 GPU-compressed textures; settings and effects split into modules |
+| World design | Done: bounded island with 5 designed regions, river, waterfall, 17 named places with gameplay effects and animal hotspots, discovery rewards, fog-of-war island map (tap minimap or M), sea boundary |
 | 5 Launch readiness | Done: landing page, Snake Life branding, guided first hunt, one-time tips, motion setting. Waiting on owner: domain, analytics choice, real-phone playtest |
 
 ## 1. The verdict in one paragraph
@@ -173,6 +174,7 @@ designed.
 | 2 Living world | 2–3 weeks | Prey and predators react believably; full soundscape in the slice region |
 | 3 Decision systems | 2 weeks | Each need creates a trade-off; 6 handcrafted missions |
 | 4 Art upgrade | 2–4 weeks (depends on assets) | One consistent look; snake close-ups hold up |
+| World design | Done: bounded island with 5 designed regions, river, waterfall, 17 named places with gameplay effects and animal hotspots, discovery rewards, fog-of-war island map (tap minimap or M), sea boundary |
 | 5 Launch readiness | 1–2 weeks | Tutorial, domain, landing page, analytics |
 
 About **2–3 months to a marketable vertical slice**, then expand to the other species, regions and missions.
